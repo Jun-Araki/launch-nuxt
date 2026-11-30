@@ -29,6 +29,7 @@ describe("site overview", () => {
             type,
             php_version: type === "static" ? undefined : "php84",
             tls_setting: "auto",
+            zero_downtime_deployment: type === "laravel",
           } as never,
         },
         global: {
@@ -44,6 +45,11 @@ describe("site overview", () => {
         },
       });
 
+      const header = wrapper.get("header");
+      expect(header.text().includes("Zero Downtime")).toBe(type === "laravel");
+      expect(header.findComponent({ name: "SiteAutodeploy" }).exists()).toBe(
+        !["wordpress", "phpmyadmin"].includes(type),
+      );
       expect(wrapper.text()).toContain("Recent deployments");
       expect(wrapper.text().includes("PHP 8.4")).toBe(type !== "static");
       expect(
