@@ -234,6 +234,9 @@ useDockerComposeEvents(
     <ComposeGeneral v-else-if="subTab === 'general'" :compose="compose" />
 
     <ComposeDeployments
+      :log-task="
+        typeof route.query.run === 'string' ? route.query.run : undefined
+      "
       v-else-if="subTab === 'deployments'"
       :compose="compose"
     />

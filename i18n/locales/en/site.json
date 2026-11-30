@@ -398,10 +398,28 @@
       "tokenRegenerateFailed": "Failed to regenerate deploy token"
     },
     "deploymentLogs": {
-      "title": "Deployment Logs",
+      "title": "Deployment logs",
       "view": "View Logs",
       "live": "Live logs",
-      "liveDescription": "Output from the deployment in progress."
+      "liveDescription": "Output from the deployment in progress.",
+      "seconds": "{n}s",
+      "find": "Find in output",
+      "full": "Full log",
+      "noMatches": "No matching lines",
+      "states": {
+        "completed": "Completed",
+        "failed": "Failed",
+        "running": "Running",
+        "pending": "Pending",
+        "cancelled": "Cancelled"
+      },
+      "stepsTab": "Steps",
+      "viewLabel": "Deployment log view",
+      "output": "Deployment output",
+      "lineCount": "1 line | {count} lines",
+      "waitingOutput": "Waiting for output…",
+      "helpTitle": "How deployment steps work",
+      "helpText": "Print a heading on its own line before a command. When it appears, the step opens and collects output until the next heading."
     },
     "laravelLogs": {
       "loading": "Loading Laravel logs…",

@@ -124,10 +124,7 @@ const getCommitUrl = (sha: string): string | null => {
           <SiteDeploymentLogs
             v-if="isDeploying && site.latest_deployment.task_id"
             :key="site.latest_deployment.task_id"
-            :server-id="server.id"
             :task-id="site.latest_deployment.task_id"
-            :commit-message="site.latest_deployment.commit_data?.message"
-            :commit-sha="site.latest_deployment.commit_data?.sha"
             live
           />
         </div>

@@ -7,6 +7,7 @@ import { useDeploymentEvents } from "~/composables/useChannelEvents";
 import type { Site, Deployment, SiteReleaseInventory } from "~/types";
 
 interface Props {
+  logTask?: string;
   serverId: string;
   siteId: string;
   site: Site;
@@ -505,10 +506,23 @@ const copyToClipboard = (text: string) => {
 };
 
 onMounted(refreshState);
+const selectedLog = computed(() =>
+  props.logTask
+    ? deployments.value.find((d) => d.task_id === props.logTask)
+    : undefined,
+);
 </script>
 
 <template>
-  <div>
+  <SharedDeploymentInspector
+    v-if="selectedLog"
+    :key="selectedLog.id"
+    :record="selectedLog"
+    :server-id="serverId"
+    :subject="site.address"
+    :branch="site.repository_branch || undefined"
+  />
+  <div v-else>
     <SharedConfirmationDialog ref="confirmationDialog" />
 
     <div class="mb-4 flex items-start justify-between gap-4">
@@ -705,12 +719,7 @@ onMounted(refreshState);
               </span>
               <SiteDeploymentLogs
                 v-if="deployment.task_id"
-                :server-id="serverId"
                 :task-id="deployment.task_id"
-                :commit-message="
-                  getCommitHeading(deployment.commit_data?.message)
-                "
-                :commit-sha="deployment.commit_data?.sha?.substring(0, 6)"
               />
             </div>
           </div>

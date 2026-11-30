@@ -146,9 +146,8 @@ const dateLabel = (date: string) =>
         <SiteDeploymentLogs
           v-if="current.task"
           :key="current.task"
-          :server-id="serverId"
           :task-id="current.task"
-          :commit-message="current.title"
+          :tab="database ? 'general' : historyTab || 'tab'"
           live
         />
         <a

@@ -24,12 +24,12 @@ import {
 } from "~/services/dockerService";
 
 interface Props {
+  logTask?: string;
   compose: DockerCompose;
 }
 const props = defineProps<Props>();
-const { t, locale } = useI18n();
+const { t } = useI18n();
 const { canEdit } = useCan();
-const dateLocale = computed(() => (locale.value === "ja" ? "ja-JP" : "en-US"));
 
 // Card-per-row list — same shape components/application/Deployments.vue
 // uses. The compose-specific bits are: there's no commit_sha or
@@ -41,11 +41,6 @@ const dateLocale = computed(() => (locale.value === "ja" ? "ja-JP" : "en-US"));
 const deployments = ref<DockerDeployment[]>([]);
 const isLoading = ref(true);
 const isDeploying = ref(false);
-
-const logSheetOpen = ref(false);
-const logSheetTaskId = ref<string>("");
-const logSheetTitle = ref<string>("");
-const logSheetSubtitle = ref<string>("");
 
 // GitHub Actions live step timeline sheet (#87).
 const stepsSheetOpen = ref(false);
@@ -332,26 +327,28 @@ const failureSummary = (raw?: string | null): FailureSummary | null => {
   return { step, detail };
 };
 
-const openLogs = (d: DockerDeployment) => {
-  if (!d.task_id) return;
-  logSheetTaskId.value = d.task_id;
-  logSheetTitle.value = t("workload.deployments.logTitleWithStatus", {
-    status: statusLabel(d.status),
-  });
-  // No image_ref / commit_sha on compose deployments — subtitle is
-  // the relative time string so the sheet header still names the
-  // run.
-  logSheetSubtitle.value = d.started_at
-    ? new Date(d.started_at).toLocaleString(dateLocale.value)
-    : "";
-  logSheetOpen.value = true;
-};
-
 onMounted(fetchDeployments);
+const selectedLog = computed(() =>
+  props.logTask
+    ? deployments.value.find((d) => d.task_id === props.logTask)
+    : undefined,
+);
 </script>
 
 <template>
-  <div>
+  <SharedDeploymentInspector
+    v-if="selectedLog"
+    :key="selectedLog.id"
+    :record="selectedLog"
+    :server-id="compose.server_id"
+    :subject="compose.name"
+    :branch="
+      typeof compose.source_config?.branch === 'string'
+        ? compose.source_config.branch
+        : undefined
+    "
+  />
+  <div v-else>
     <div class="mb-4 flex items-start justify-between gap-4">
       <div>
         <h3 class="text-lg font-semibold">
@@ -474,15 +471,11 @@ onMounted(fetchDeployments);
                 />
                 {{ t("workload.deployments.steps") }}
               </Button>
-              <Button
+              <SiteDeploymentLogs
                 v-if="d.task_id"
-                variant="outline"
-                size="sm"
-                @click="openLogs(d)"
-              >
-                <Icon name="lucide:scroll-text" class="mr-2 block size-4" />
-                {{ t("workload.deployments.viewLogs") }}
-              </Button>
+                :task-id="d.task_id"
+                tab="subtab"
+              />
               <Button
                 v-if="canEdit"
                 variant="ghost"
@@ -550,38 +543,6 @@ onMounted(fetchDeployments);
         </DialogFooter>
       </DialogContent>
     </Dialog>
-
-    <!--
-      Logs sheet — same slide-in surface application Deployments uses.
-      Streams the live taskrunner output (or replays the file if the
-      task already finished). Mounting only when open keeps the WS
-      off until the user explicitly opens it.
-    -->
-    <Sheet v-model:open="logSheetOpen">
-      <SheetContent
-        class="!inset-y-auto !top-16 !bottom-4 !right-3 !h-[calc(100vh-5rem)] w-full rounded-lg border sm:max-w-4xl flex flex-col overflow-hidden outline-none"
-      >
-        <SheetHeader class="shrink-0">
-          <SheetTitle>{{
-            logSheetTitle || t("workload.deployments.logsTitle")
-          }}</SheetTitle>
-          <SheetDescription v-if="logSheetSubtitle">
-            {{ logSheetSubtitle }}
-          </SheetDescription>
-        </SheetHeader>
-        <div class="mt-4 flex flex-1 flex-col min-h-0">
-          <ServerLogViewer
-            v-if="logSheetOpen && logSheetTaskId"
-            :server-id="compose.server_id"
-            entity="task"
-            :entity-id="logSheetTaskId"
-            :no-timestamp="true"
-            hide-options
-            container-class-name="h-full rounded-b-lg"
-          />
-        </div>
-      </SheetContent>
-    </Sheet>
 
     <!-- GitHub Actions live step timeline (#87). -->
     <Sheet v-model:open="stepsSheetOpen">

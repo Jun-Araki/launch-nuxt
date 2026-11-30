@@ -22,6 +22,8 @@ interface Props {
   noTimestamp?: boolean;
   hideOptions?: boolean;
   containerClassName?: string;
+  fromBeginning?: boolean;
+  archived?: boolean;
 }
 
 interface LogLine {
@@ -361,15 +363,20 @@ const handleDownload = () => {
   URL.revokeObjectURL(url);
 };
 
+const slots = useSlots();
 let ws: WebSocket | null = null;
+let generation = 0;
 
-const connectWebSocket = async () => {
-  if (ws) {
-    ws.close();
+const connectWebSocket = async (keepOutput = false) => {
+  const request = ++generation;
+  ws?.close();
+  wsOpen.value = false;
+
+  let replaceOnMessage = keepOutput;
+  if (!keepOutput) {
+    rawLogs.value = "";
+    filteredLogs.value = [];
   }
-
-  rawLogs.value = "";
-  filteredLogs.value = [];
   emptyConfirmed.value = false;
   streamEnded.value = false;
   streamError.value = "";
@@ -378,13 +385,14 @@ const connectWebSocket = async () => {
     emptyConfirmTimer = null;
   }
   await waitForAuth();
+  if (request !== generation) return;
 
   const teamId = getCurrentTeamId();
   const params = new URLSearchParams({
     serverId: props.serverId,
     entity: props.entity,
     entityId: props.entityId,
-    tail: lines.value.toString(),
+    tail: props.fromBeginning ? "all" : lines.value.toString(),
     search: search.value,
     token: token.value || "",
     locale: effectiveLocale.value,
@@ -408,6 +416,7 @@ const connectWebSocket = async () => {
   ws = new WebSocket(wsUrl);
 
   ws.onopen = () => {
+    if (request !== generation) return;
     wsOpen.value = true;
     streamEnded.value = false;
     streamError.value = "";
@@ -420,6 +429,7 @@ const connectWebSocket = async () => {
   };
 
   ws.onmessage = (e) => {
+    if (request !== generation) return;
     const data = typeof e.data === "string" ? e.data : String(e.data);
     try {
       const event = JSON.parse(data) as {
@@ -440,7 +450,8 @@ const connectWebSocket = async () => {
       // Log output is plain text and may contain JSON-like lines.
     }
 
-    rawLogs.value += data;
+    rawLogs.value = replaceOnMessage ? data : rawLogs.value + data;
+    replaceOnMessage = false;
     if (emptyConfirmTimer) {
       clearTimeout(emptyConfirmTimer);
       emptyConfirmTimer = null;
@@ -449,6 +460,7 @@ const connectWebSocket = async () => {
   };
 
   ws.onerror = () => {
+    if (request !== generation) return;
     wsOpen.value = false;
     streamEnded.value = true;
     if (!streamError.value)
@@ -456,6 +468,7 @@ const connectWebSocket = async () => {
   };
 
   ws.onclose = () => {
+    if (request !== generation) return;
     wsOpen.value = false;
     streamEnded.value = true;
   };
@@ -470,7 +483,16 @@ watch(
   },
 );
 
+// Once the deployment settles, switch from SSH tail to the archived task.
+watch(
+  () => props.archived,
+  (archived) => {
+    if (archived) void connectWebSocket(true);
+  },
+);
+
 watch(rawLogs, () => {
+  if (slots.default) return;
   const logs = parseLogs(rawLogs.value);
   filteredLogs.value =
     typeFilter.value.length > 0
@@ -482,9 +504,10 @@ watch(filteredLogs, () => {
   nextTick(scrollToBottom);
 });
 
-onMounted(connectWebSocket);
+onMounted(() => connectWebSocket());
 
 onUnmounted(() => {
+  generation++;
   if (ws) {
     ws.close();
   }
@@ -496,7 +519,18 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="flex flex-col flex-1 min-h-0" :class="hideOptions ? '' : 'gap-4'">
+  <slot
+    v-if="$slots.default"
+    :raw="rawLogs"
+    :error="streamError"
+    :waiting="!rawLogs && !streamEnded && !emptyConfirmed"
+    :retry="connectWebSocket"
+  />
+  <div
+    v-else
+    class="flex flex-col flex-1 min-h-0"
+    :class="hideOptions ? '' : 'gap-4'"
+  >
     <div
       class="flex flex-col flex-1 min-h-0"
       :class="hideOptions ? '' : 'rounded-lg'"
@@ -600,7 +634,7 @@ onUnmounted(() => {
                   variant="outline"
                   size="sm"
                   class="mt-4 border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800 hover:text-white"
-                  @click="connectWebSocket"
+                  @click="connectWebSocket()"
                 >
                   <Icon name="lucide:rotate-cw" class="mr-2 h-3.5 w-3.5" />
                   {{ t("server.provisionStatus.tryAgain") }}

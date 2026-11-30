@@ -280,9 +280,12 @@ const onSubmit = handleSubmit(async (values) => {
         </template>
 
         <div class="space-y-2">
-          <Label>{{
-            t("site.deploymentSettings.beforeUpdatingRepository")
-          }}</Label>
+          <div class="flex items-center gap-1">
+            <Label>{{
+              t("site.deploymentSettings.beforeUpdatingRepository")
+            }}</Label>
+            <SharedDeploymentStepHelp />
+          </div>
           <SharedCodeEditor
             :model-value="values.hook_before_updating_repository || ''"
             class="h-36"

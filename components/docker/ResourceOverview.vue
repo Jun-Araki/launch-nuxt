@@ -8,7 +8,10 @@ import {
 } from "~/services/dockerService";
 import { useLiveRefresh } from "~/composables/useLiveRefresh";
 
-const props = defineProps<{ resource: DockerCompose | DockerDatabase }>();
+const props = defineProps<{
+  logTask?: string;
+  resource: DockerCompose | DockerDatabase;
+}>();
 const compose = computed(() =>
   "compose_source_type" in props.resource ? props.resource : null,
 );
@@ -175,9 +178,20 @@ const details = computed(() => {
   }
   return rows;
 });
+const selectedLog = computed(() =>
+  props.logTask
+    ? records.value.find((d) => d.task_id === props.logTask)
+    : undefined,
+);
 </script>
 <template>
-  <div class="space-y-5">
+  <SharedDeploymentInspector
+    v-if="selectedLog"
+    :record="selectedLog"
+    :server-id="resource.server_id"
+    :subject="resource.name"
+  />
+  <div v-else class="space-y-5">
     <OverviewHeader
       :name="resource.name"
       :details="info"
