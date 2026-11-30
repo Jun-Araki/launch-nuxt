@@ -350,6 +350,27 @@
       "tokenRegenerateFailed": "デプロイトークンを再生成できませんでした"
     },
     "deploymentLogs": { "title": "デプロイログ", "view": "ログを表示" },
+    "laravelLogs": {
+      "description": "新しいログから順に表示します。各ログを開くと、メッセージ全文、コンテキスト、スタックトレースを確認できます。",
+      "file": "ログファイル",
+      "refresh": "更新",
+      "download": "結果をダウンロード",
+      "search": "読み込んだログを検索",
+      "level": "ログレベル",
+      "allLevels": "すべてのレベル",
+      "entryDetails": "ログの詳細を表示",
+      "empty": "Laravelのログはまだありません。",
+      "noMatches": "読み込んだログにフィルターと一致するものはありません。",
+      "loadOlder": "古いログを読み込む",
+      "loadFailed": "Laravelログを読み込めませんでした。更新して再試行してください。",
+      "changed": "ログファイルが変更されました。更新して最新のログを読み込んでください。",
+      "truncated": "このログは2 MiBを超えています。残りはサーバー上の元のログファイルで確認できます。",
+      "clear": "ログを消去",
+      "clearTitle": "Laravelログを消去しますか？",
+      "clearDescription": "{file} 内のすべてのログが完全に消去されます。Laravelは引き続きこのファイルに書き込めます。",
+      "cleared": "Laravelログを消去しました。",
+      "clearFailed": "Laravelログを消去できませんでした。"
+    },
     "files": {
       "title": "ファイル",
       "description": "サイトの設定ファイルを表示・編集します",
