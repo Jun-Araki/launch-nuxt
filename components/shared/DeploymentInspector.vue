@@ -125,7 +125,6 @@ const icons = {
         <SharedDeploymentOutput
           :raw="raw"
           :status="record.status"
-          :finished-at="end"
           :error="error"
           :waiting="waiting"
           @retry="retry"
