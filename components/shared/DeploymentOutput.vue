@@ -92,7 +92,7 @@ const hasResults = computed(() =>
         <SharedDeploymentStepHelp />
       </div>
       <div
-        class="flex min-w-0 flex-1 items-center justify-end gap-2 sm:flex-none"
+        class="flex w-full min-w-0 items-center justify-end gap-2 sm:w-auto"
       >
         <label class="relative min-w-32 flex-1 sm:flex-none"
           ><Search
