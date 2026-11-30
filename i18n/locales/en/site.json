@@ -350,6 +350,27 @@
       "tokenRegenerateFailed": "Failed to regenerate deploy token"
     },
     "deploymentLogs": { "title": "Deployment Logs", "view": "View Logs" },
+    "laravelLogs": {
+      "description": "Newest entries first. Select an entry to see its full log message, context, and stack trace.",
+      "file": "Log file",
+      "refresh": "Refresh",
+      "download": "Download results",
+      "search": "Search loaded entries",
+      "level": "Log level",
+      "allLevels": "All levels",
+      "entryDetails": "View log entry",
+      "empty": "No Laravel log entries yet.",
+      "noMatches": "No loaded entries match your filters.",
+      "loadOlder": "Load older entries",
+      "loadFailed": "Could not load the Laravel log. Try refreshing.",
+      "changed": "The log file changed. Refresh to load the latest entries.",
+      "truncated": "This entry exceeds 2 MiB. The remaining text is available in the original log file on the server.",
+      "clear": "Clear log",
+      "clearTitle": "Clear Laravel log?",
+      "clearDescription": "This permanently removes all entries in {file}. Laravel can continue writing to the file.",
+      "cleared": "Laravel log cleared.",
+      "clearFailed": "Could not clear the Laravel log."
+    },
     "files": {
       "title": "Files",
       "description": "View and edit site configuration files",
