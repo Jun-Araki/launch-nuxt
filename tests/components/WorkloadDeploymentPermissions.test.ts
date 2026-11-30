@@ -98,6 +98,7 @@ const mountView = (testCase: (typeof cases)[number]) => {
         Button: { template: "<button><slot /></button>" },
         Icon: true,
         SharedDateTooltip: true,
+        SiteDeploymentLogs: true,
         ServerLogViewer: true,
         SharedGhaStepsTimeline: true,
         Sheet: true,
@@ -130,7 +131,15 @@ for (const testCase of cases) {
       await nextTick();
       const labels = wrapper.findAll("button").map((button) => button.text());
       expect(labels).not.toContain(testCase.action);
-      expect(labels.map((label) => label.toLowerCase())).toContain("view logs");
+      if (testCase.name === "database") {
+        expect(labels.map((label) => label.toLowerCase())).toContain(
+          "view logs",
+        );
+      } else {
+        const link = wrapper.getComponent({ name: "SiteDeploymentLogs" });
+        expect(link.attributes("task-id")).toBe(row.task_id);
+        expect(link.attributes("tab")).toBe("subtab");
+      }
       expect(wrapper.find('button[title="Delete deployment"]').exists()).toBe(
         false,
       );

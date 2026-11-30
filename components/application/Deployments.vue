@@ -26,6 +26,7 @@ import {
 } from "~/services/dockerService";
 
 interface Props {
+  logTask?: string;
   application: DockerApplication;
 }
 const props = defineProps<Props>();
@@ -36,10 +37,6 @@ interface DeploymentState {
   deployments: DockerDeployment[];
   isLoading: boolean;
   isDeploying: boolean;
-  logSheetOpen: boolean;
-  logSheetTaskId: string;
-  logSheetTitle: string;
-  logSheetSubtitle: string;
   stepsSheetOpen: boolean;
   stepsDeploymentId: string;
   liveNow: number;
@@ -53,10 +50,6 @@ const state = reactive({
   deployments: [],
   isLoading: true,
   isDeploying: false,
-  logSheetOpen: false,
-  logSheetTaskId: "",
-  logSheetTitle: "",
-  logSheetSubtitle: "",
   stepsSheetOpen: false,
   stepsDeploymentId: "",
   liveNow: Date.now(),
@@ -70,10 +63,6 @@ const {
   deployments,
   isLoading,
   isDeploying,
-  logSheetOpen,
-  logSheetTaskId,
-  logSheetTitle,
-  logSheetSubtitle,
   stepsSheetOpen,
   stepsDeploymentId,
   liveNow,
@@ -323,26 +312,28 @@ const failureSummary = (raw?: string | null): FailureSummary | null => {
   return { step, detail };
 };
 
-const openLogs = (d: DockerDeployment) => {
-  if (!d.task_id) return;
-  logSheetTaskId.value = d.task_id;
-  const parts: string[] = [];
-  if (d.commit_sha) parts.push(shortSha(d.commit_sha));
-  const subject = commitHeading(d.commit_msg);
-  if (subject) parts.push(subject);
-  if (parts.length === 0 && d.image_ref) parts.push(d.image_ref);
-  logSheetSubtitle.value = parts.join(" · ");
-  logSheetTitle.value = t("workload.deployments.logTitleWithStatus", {
-    status: statusLabel(d.status),
-  });
-  logSheetOpen.value = true;
-};
-
 onMounted(fetchDeployments);
+const selectedLog = computed(() =>
+  props.logTask
+    ? deployments.value.find((d) => d.task_id === props.logTask)
+    : undefined,
+);
 </script>
 
 <template>
-  <div>
+  <SharedDeploymentInspector
+    v-if="selectedLog"
+    :key="selectedLog.id"
+    :record="selectedLog"
+    :server-id="application.server_id"
+    :subject="application.name"
+    :branch="
+      typeof application.source_config?.branch === 'string'
+        ? application.source_config.branch
+        : undefined
+    "
+  />
+  <div v-else>
     <div class="mb-4 flex items-start justify-between gap-4">
       <div>
         <h3 class="text-lg font-semibold">
@@ -480,15 +471,11 @@ onMounted(fetchDeployments);
                 />
                 {{ t("workload.deployments.steps") }}
               </Button>
-              <Button
+              <SiteDeploymentLogs
                 v-if="d.task_id"
-                variant="outline"
-                size="sm"
-                @click="openLogs(d)"
-              >
-                <Icon name="lucide:scroll-text" class="mr-2 block size-4" />
-                {{ t("workload.deployments.viewLogs") }}
-              </Button>
+                :task-id="d.task_id"
+                tab="subtab"
+              />
               <Button
                 v-if="canEdit"
                 variant="ghost"
@@ -555,32 +542,6 @@ onMounted(fetchDeployments);
         </DialogFooter>
       </DialogContent>
     </Dialog>
-
-    <Sheet v-model:open="logSheetOpen">
-      <SheetContent
-        class="!inset-y-auto !top-16 !bottom-4 !right-3 !h-[calc(100vh-5rem)] w-full rounded-lg border sm:max-w-4xl flex flex-col overflow-hidden outline-none"
-      >
-        <SheetHeader class="shrink-0">
-          <SheetTitle>
-            {{ logSheetTitle || t("workload.deployments.logsTitle") }}
-          </SheetTitle>
-          <SheetDescription v-if="logSheetSubtitle">
-            {{ logSheetSubtitle }}
-          </SheetDescription>
-        </SheetHeader>
-        <div class="mt-4 flex flex-1 flex-col min-h-0">
-          <ServerLogViewer
-            v-if="logSheetOpen && logSheetTaskId"
-            :server-id="application.server_id"
-            entity="task"
-            :entity-id="logSheetTaskId"
-            :no-timestamp="true"
-            hide-options
-            container-class-name="h-full rounded-b-lg"
-          />
-        </div>
-      </SheetContent>
-    </Sheet>
 
     <Sheet v-model:open="stepsSheetOpen">
       <SheetContent

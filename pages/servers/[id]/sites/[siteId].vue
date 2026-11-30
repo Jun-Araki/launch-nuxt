@@ -254,6 +254,9 @@ onMounted(async () => {
 
     <div v-else-if="activeTab === 'deployments'">
       <SiteDeployments
+        :log-task="
+          typeof route.query.run === 'string' ? route.query.run : undefined
+        "
         :server-id="server.id"
         :site-id="site.id"
         :site="site"
