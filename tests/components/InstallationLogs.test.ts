@@ -210,28 +210,27 @@ describe("site installation logs", () => {
     ).toEqual(["Delete"]);
   });
 
-  it.each([
-    "pending",
-    "installing",
-    "running",
-    "failed",
-    "finished",
-    "completed",
-    "timeout",
-  ])(
-    "keeps detail-page task output available for %s deployments",
-    async (status) => {
-      const wrapper = shallowMount(DeployBlock, {
-        props: { server, site: site(status) },
-        global: { stubs },
-      });
-      wrappers.push(wrapper);
-      const toggle = wrapper.get('button[aria-expanded="false"]');
-      await toggle.trigger("click");
-      expect(wrapper.get("[data-task-log]").attributes()).toMatchObject({
-        "data-entity": "task",
-        "data-task": "site-install-task",
-      });
-    },
-  );
+  it("shows live logs on the overview only while a deployment task is active", async () => {
+    const wrapper = shallowMount(DeployBlock, {
+      props: { server, site: site("pending", "") },
+      global: { stubs: { ...stubs, SiteDeploymentLogs: true } },
+    });
+    wrappers.push(wrapper);
+    const logs = () => wrapper.findComponent({ name: "SiteDeploymentLogs" });
+    expect(logs().exists()).toBe(false);
+    for (const status of ["pending", "installing", "running"]) {
+      await wrapper.setProps({ site: site(status) });
+      expect(logs().attributes("task-id")).toBe("site-install-task");
+    }
+    for (const status of [
+      "finished",
+      "completed",
+      "failed",
+      "timeout",
+      "queued",
+    ]) {
+      await wrapper.setProps({ site: site(status) });
+      expect(logs().exists()).toBe(false);
+    }
+  });
 });

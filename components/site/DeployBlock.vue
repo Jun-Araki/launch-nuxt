@@ -1,6 +1,6 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
 import type { Server, Site } from "~/types";
 
 interface Props {
@@ -11,7 +11,11 @@ interface Props {
 const props = defineProps<Props>();
 const { t } = useI18n();
 
-const showLogs = ref(false);
+const isDeploying = computed(() =>
+  ["pending", "installing", "running"].includes(
+    props.site.latest_deployment?.status ?? "",
+  ),
+);
 
 const statusConfig = computed<
   Record<
@@ -61,8 +65,10 @@ const getCommitHeading = (message: string): string => {
 };
 
 const getCommitUrl = (sha: string): string | null => {
-  if (!props.site.repository || !sha) return null;
-  return `${props.site.repository}/commit/${sha}`;
+  const repository = props.site.repository?.html_url;
+  return repository && sha
+    ? `${repository.replace(/\/$/, "")}/commit/${sha}`
+    : null;
 };
 </script>
 
@@ -88,7 +94,7 @@ const getCommitUrl = (sha: string): string | null => {
 
     <div v-if="site.latest_deployment" class="rounded-lg border bg-card p-4">
       <!-- Header row with status and time -->
-      <div class="flex items-center justify-between">
+      <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2">
           <Badge
             :variant="
@@ -100,12 +106,8 @@ const getCommitUrl = (sha: string): string | null => {
             <Icon
               v-if="statusConfig[site.latest_deployment.status]?.icon"
               :name="statusConfig[site.latest_deployment.status].icon"
-              :class="[
-                'size-3',
-                ['pending', 'installing', 'running'].includes(
-                  site.latest_deployment.status,
-                ) && 'animate-spin',
-              ]"
+              class="size-3"
+              :class="isDeploying && 'motion-safe:animate-spin'"
             />
             {{
               statusConfig[site.latest_deployment.status]?.label ||
@@ -113,8 +115,21 @@ const getCommitUrl = (sha: string): string | null => {
             }}
           </Badge>
         </div>
-        <div class="text-sm text-muted-foreground">
-          <SharedDateTooltip :date="site.latest_deployment.created_at" />
+        <div
+          class="ml-auto flex flex-wrap items-center justify-end gap-2 sm:gap-3"
+        >
+          <div class="text-sm text-muted-foreground">
+            <SharedDateTooltip :date="site.latest_deployment.created_at" />
+          </div>
+          <SiteDeploymentLogs
+            v-if="isDeploying && site.latest_deployment.task_id"
+            :key="site.latest_deployment.task_id"
+            :server-id="server.id"
+            :task-id="site.latest_deployment.task_id"
+            :commit-message="site.latest_deployment.commit_data?.message"
+            :commit-sha="site.latest_deployment.commit_data?.sha"
+            live
+          />
         </div>
       </div>
 
@@ -167,36 +182,6 @@ const getCommitUrl = (sha: string): string | null => {
             </span>
           </div>
         </div>
-      </div>
-
-      <!-- Task output remains available after completion or failure. -->
-      <div v-if="site.latest_deployment.task_id" class="mt-4 border-t pt-4">
-        <div class="mb-2 flex items-center justify-between">
-          <h4 class="text-sm font-medium">{{ t("site.deployBlock.logs") }}</h4>
-          <Button
-            variant="ghost"
-            size="sm"
-            :aria-expanded="showLogs"
-            @click="showLogs = !showLogs"
-          >
-            <Icon
-              :name="showLogs ? 'lucide:chevron-up' : 'lucide:chevron-down'"
-              class="mr-1.5 size-4"
-            />
-            {{ showLogs ? t("site.common.hide") : t("site.common.view") }}
-          </Button>
-        </div>
-
-        <ServerLogViewer
-          v-if="showLogs"
-          :key="site.latest_deployment.task_id"
-          :server-id="server.id"
-          entity="task"
-          :entity-id="site.latest_deployment.task_id"
-          :no-timestamp="true"
-          hide-options
-          container-class-name="h-[200px]"
-        />
       </div>
     </div>
 

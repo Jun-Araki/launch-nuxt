@@ -90,7 +90,7 @@ beforeEach(() => {
         SiteDeployBlock: true,
         SiteLoadBalancedBanner: true,
         SiteOverview: true,
-        SiteLaravelFeatures: true,
+        SiteLaravelOverview: true,
         SiteFiles: true,
         SiteQueues: true,
         SiteRedirects: true,

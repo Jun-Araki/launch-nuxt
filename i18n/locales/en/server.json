@@ -33,6 +33,11 @@
     },
     "comingSoon": "Coming soon",
     "metrics": {
+      "noWorkloads": "No workload containers",
+      "live": "Live",
+      "lastMinute": "Last 60 seconds",
+      "coreTotal": "{count} CPU cores",
+      "capacityUsed": "{used} of {total} used",
       "cpu": "CPU",
       "disk": "Disk",
       "free": "{value} free",

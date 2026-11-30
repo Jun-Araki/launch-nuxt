@@ -1,4 +1,6 @@
-/** Coalesce event bursts and serialize REST reconciliation without polling. */
+import { onScopeDispose } from "vue";
+
+/** Coalesce event bursts and serialize REST reconciliation. */
 export const useLiveRefresh = (
   refresh: () => Promise<unknown>,
   delay = 200,

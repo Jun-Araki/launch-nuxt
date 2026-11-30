@@ -1,9 +1,9 @@
 import { mount } from "@vue/test-utils";
 import { computed } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import OperationalSummary from "../../components/server/metrics/OperationalSummary.vue";
+import ContainerHealth from "../../components/server/metrics/ContainerHealth.vue";
 
-describe("OperationalSummary", () => {
+describe("ContainerHealth", () => {
   beforeEach(() => {
     vi.stubGlobal("computed", computed);
     vi.stubGlobal("useI18n", () => ({
@@ -15,12 +15,12 @@ describe("OperationalSummary", () => {
     vi.unstubAllGlobals();
   });
 
-  it("renders the operational readout as a fully bordered panel", () => {
-    const wrapper = mount(OperationalSummary, {
+  it("renders standalone Docker workload health", () => {
+    const wrapper = mount(ContainerHealth, {
       props: {
-        metrics: null,
-        history: [],
-        systemInfo: null,
+        containers: [],
+        containersLoading: false,
+        containersError: false,
       },
       global: {
         stubs: {
@@ -40,6 +40,9 @@ describe("OperationalSummary", () => {
         "bg-card",
       ]),
     );
-    expect(wrapper.classes()).not.toContain("border-y");
+    expect(wrapper.get("h2").text()).toBe(
+      "server.metrics.operational.dockerTitle",
+    );
+    expect(wrapper.text()).toContain("server.metrics.noWorkloads");
   });
 });

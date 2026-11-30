@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronDown } from "lucide-vue-next";
+import { ChevronDown, FileText } from "lucide-vue-next";
 import { computed, onMounted, onUnmounted, ref, shallowRef } from "vue";
 import { toast } from "vue-sonner";
 import { Button } from "~/components/ui/button";
@@ -50,7 +50,12 @@ const entries = shallowRef<RawEntry[]>([]);
 const nextCursor = ref("");
 const search = ref("");
 const levelFilter = ref("");
-const loading = ref(true);
+const loadingMode = ref<"latest" | "older" | null>("latest");
+const loading = computed(() => loadingMode.value !== null);
+const initialLoad = ref(true);
+const waitingForEntries = computed(
+  () => loading.value && !entries.value.length,
+);
 const clearing = ref(false);
 const olderLoaded = ref(false);
 const error = ref("");
@@ -138,7 +143,7 @@ async function loadLogs(
   request?.abort();
   const controller = new AbortController();
   request = controller;
-  loading.value = mode !== "poll";
+  loadingMode.value = mode === "poll" ? null : mode;
   if (mode !== "poll") error.value = "";
 
   try {
@@ -171,7 +176,7 @@ async function loadLogs(
     error.value = status === 409 ? "changed" : "loadFailed";
   } finally {
     if (request === controller) {
-      loading.value = false;
+      loadingMode.value = null;
       request = undefined;
     }
   }
@@ -231,8 +236,7 @@ function downloadLogs() {
   URL.revokeObjectURL(url);
 }
 
-onMounted(() => {
-  void loadLogs();
+onMounted(async () => {
   pollTimer = setInterval(() => {
     if (
       !document.hidden &&
@@ -244,6 +248,8 @@ onMounted(() => {
       void loadLogs("poll");
     }
   }, 10_000);
+  await loadLogs();
+  initialLoad.value = false;
 });
 
 onUnmounted(() => {
@@ -255,101 +261,124 @@ onUnmounted(() => {
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col gap-3">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <div v-if="files.length" class="relative min-w-0 max-w-full">
-        <select
-          :value="file"
-          :aria-label="t('site.laravelLogs.file')"
-          :disabled="clearing"
-          :class="selectClass"
-          class="font-mono"
-          @change="selectFile"
-        >
-          <option v-if="!file" value="" disabled>
-            {{ t("site.laravelLogs.file") }}
-          </option>
-          <option v-for="name in files" :key="name" :value="name">
-            {{ name }}
-          </option>
-        </select>
-        <ChevronDown :class="selectChevronClass" aria-hidden="true" />
+    <template v-if="!initialLoad">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div v-if="files.length" class="relative min-w-0 max-w-full">
+          <select
+            :value="file"
+            :aria-label="t('site.laravelLogs.file')"
+            :disabled="clearing"
+            :class="selectClass"
+            class="font-mono"
+            @change="selectFile"
+          >
+            <option v-if="!file" value="" disabled>
+              {{ t("site.laravelLogs.file") }}
+            </option>
+            <option v-for="name in files" :key="name" :value="name">
+              {{ name }}
+            </option>
+          </select>
+          <ChevronDown :class="selectChevronClass" aria-hidden="true" />
+        </div>
+        <div class="ml-auto flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            :disabled="loading || clearing"
+            @click="refresh"
+          >
+            <Icon name="lucide:refresh-cw" />
+            {{
+              t(
+                loadingMode === "latest"
+                  ? "site.laravelLogs.refreshing"
+                  : "site.laravelLogs.refresh",
+              )
+            }}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            :disabled="!visibleEntries.length || clearing"
+            @click="downloadLogs"
+          >
+            <Icon name="lucide:download" />
+            {{ t("site.laravelLogs.download") }}
+          </Button>
+          <Button
+            v-if="canDelete && file"
+            variant="outline"
+            size="sm"
+            class="text-destructive hover:text-destructive"
+            :disabled="clearing || loading"
+            @click="clearLog"
+          >
+            <Icon name="lucide:trash-2" />
+            {{ t("site.laravelLogs.clear") }}
+          </Button>
+        </div>
       </div>
-      <div class="ml-auto flex flex-wrap gap-2">
-        <Button
-          variant="outline"
-          size="sm"
-          :disabled="loading || clearing"
-          @click="refresh"
-        >
-          <Icon name="lucide:refresh-cw" />
-          {{ t("site.laravelLogs.refresh") }}
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          :disabled="!visibleEntries.length || clearing"
-          @click="downloadLogs"
-        >
-          <Icon name="lucide:download" />
-          {{ t("site.laravelLogs.download") }}
-        </Button>
-        <Button
-          v-if="canDelete && file"
-          variant="outline"
-          size="sm"
-          class="text-destructive hover:text-destructive"
-          :disabled="clearing || loading"
-          @click="clearLog"
-        >
-          <Icon name="lucide:trash-2" />
-          {{ t("site.laravelLogs.clear") }}
-        </Button>
-      </div>
-    </div>
 
-    <div class="flex flex-wrap gap-2">
-      <Input
-        v-model="search"
-        type="search"
-        :aria-label="t('site.laravelLogs.search')"
-        :placeholder="t('site.laravelLogs.search')"
-        class="h-9 min-w-40 flex-1"
-      />
-      <div class="relative">
-        <select
-          v-model="levelFilter"
-          :aria-label="t('site.laravelLogs.level')"
-          :class="selectClass"
-        >
-          <option value="">{{ t("site.laravelLogs.allLevels") }}</option>
-          <option v-for="level in levels" :key="level" :value="level">
-            {{ level }}
-          </option>
-        </select>
-        <ChevronDown :class="selectChevronClass" aria-hidden="true" />
+      <div class="flex flex-wrap gap-2">
+        <Input
+          v-model="search"
+          type="search"
+          :aria-label="t('site.laravelLogs.search')"
+          :placeholder="t('site.laravelLogs.search')"
+          class="h-9 min-w-40 flex-1"
+        />
+        <div class="relative">
+          <select
+            v-model="levelFilter"
+            :aria-label="t('site.laravelLogs.level')"
+            :class="selectClass"
+          >
+            <option value="">{{ t("site.laravelLogs.allLevels") }}</option>
+            <option v-for="level in levels" :key="level" :value="level">
+              {{ level }}
+            </option>
+          </select>
+          <ChevronDown :class="selectChevronClass" aria-hidden="true" />
+        </div>
       </div>
-    </div>
+    </template>
 
     <div
       ref="viewport"
-      class="min-h-0 flex-1 overflow-y-auto rounded-lg border bg-muted/25"
-      :aria-busy="loading"
+      class="min-h-0 flex-1 overflow-y-auto"
+      :class="
+        waitingForEntries
+          ? 'grid place-items-center'
+          : 'rounded-lg border bg-muted/25'
+      "
+      :aria-busy="loading && !waitingForEntries"
     >
       <p v-if="error" role="alert" class="p-4 text-sm text-destructive">
         {{ t(`site.laravelLogs.${error}`) }}
       </p>
+      <div
+        v-if="waitingForEntries"
+        role="status"
+        class="flex items-center gap-3 rounded-lg border bg-muted/25 px-4 py-3"
+      >
+        <div
+          class="grid size-9 shrink-0 place-items-center rounded-md border bg-background text-muted-foreground"
+        >
+          <FileText class="size-4" aria-hidden="true" />
+        </div>
+        <p class="text-sm font-medium">{{ t("site.laravelLogs.loading") }}</p>
+      </div>
       <p
-        v-if="!visibleEntries.length && !error"
+        v-else-if="!visibleEntries.length && !error"
         role="status"
         class="p-8 text-center text-sm text-muted-foreground"
       >
         {{
           t(
-            loading
-              ? "common.loading"
-              : entries.length
-                ? "site.laravelLogs.noMatches"
-                : "site.laravelLogs.empty",
+            entries.length
+              ? "site.laravelLogs.noMatches"
+              : "site.laravelLogs.empty",
           )
         }}
       </p>
@@ -412,7 +441,13 @@ onUnmounted(() => {
           :disabled="loading || clearing"
           @click="loadLogs('older')"
         >
-          {{ t(loading ? "common.loading" : "site.laravelLogs.loadOlder") }}
+          {{
+            t(
+              loadingMode === "older"
+                ? "common.loading"
+                : "site.laravelLogs.loadOlder",
+            )
+          }}
         </Button>
       </div>
     </div>

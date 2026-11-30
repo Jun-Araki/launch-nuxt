@@ -1,11 +1,5 @@
 <script setup lang="ts">
 import { Button } from "~/components/ui/button";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "~/components/ui/tooltip";
 import type { Server } from "~/types";
 import {
   dockerService,
@@ -26,7 +20,8 @@ const containersError = ref(false);
 let containerRefreshTimer: ReturnType<typeof setInterval> | null = null;
 
 const fetchContainerHealth = async () => {
-  if (!isDocker.value || !props.server.connected) return;
+  if (!isDocker.value || !props.server.connected || containersLoading.value)
+    return;
   containersLoading.value = true;
   containersError.value = false;
   try {
@@ -43,50 +38,55 @@ const {
   metrics,
   history,
   systemInfo,
-  isConnected,
   error,
   connectionStatus,
   connect,
   disconnect,
-  clearHistory,
 } = useMetricsStream(props.server.id);
 
-const statusColor = computed(() => {
-  switch (connectionStatus.value) {
-    case "connected":
-      return "bg-green-500";
-    case "connecting":
-      return "bg-yellow-500 animate-pulse";
-    case "error":
-      return "bg-red-500";
-    default:
-      return "bg-gray-500";
-  }
+const freshSample = ref(false);
+watch(connectionStatus, (status) => {
+  if (status !== "connected") freshSample.value = false;
 });
-
-const statusTooltip = computed(() => {
-  switch (connectionStatus.value) {
-    case "connected":
-      return t("server.metrics.liveTooltip");
-    case "connecting":
-      return t("server.metrics.connecting");
-    case "error":
-      return t("server.metrics.connectionError", {
-        error: error.value || t("server.common.unknown"),
-      });
-    default:
-      return t("server.metrics.disconnectedTooltip");
-  }
+watch(
+  () => history.value.at(-1),
+  (sample) => {
+    freshSample.value = !!sample && connectionStatus.value === "connected";
+  },
+);
+const live = computed(
+  () =>
+    props.server.connected &&
+    connectionStatus.value === "connected" &&
+    !error.value &&
+    freshSample.value,
+);
+const statusMessage = computed(() => {
+  if (!props.server.connected) return t("server.metrics.serverDisconnected");
+  if (error.value) return error.value;
+  if (connectionStatus.value === "disconnected")
+    return t("server.metrics.streamDisconnected");
+  return connectionStatus.value === "connected"
+    ? t("server.metrics.operational.collectingMessage")
+    : t("server.metrics.connecting");
 });
-
+watch(
+  () => props.server.connected,
+  (connected) => {
+    if (connected) {
+      connect();
+      void fetchContainerHealth();
+    } else disconnect();
+  },
+);
 const handleReconnect = () => {
-  clearHistory();
+  disconnect();
   connect();
   void fetchContainerHealth();
 };
 
 onMounted(() => {
-  connect();
+  if (props.server.connected) connect();
   void fetchContainerHealth();
   if (isDocker.value) {
     containerRefreshTimer = setInterval(() => {
@@ -102,159 +102,68 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div>
-    <div class="mb-4 flex items-center justify-between">
+  <div class="space-y-5">
+    <header class="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <div class="flex items-center gap-2">
-          <h3 class="text-lg font-semibold">{{ t("server.metrics.title") }}</h3>
-          <TooltipProvider>
-            <Tooltip>
-              <TooltipTrigger as-child>
-                <span
-                  :class="['h-2 w-2 rounded-full cursor-help', statusColor]"
-                />
-              </TooltipTrigger>
-              <TooltipContent>
-                <p>{{ statusTooltip }}</p>
-              </TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
-        </div>
-        <p class="text-sm text-muted-foreground">
-          {{ t("server.metrics.description") }}
-        </p>
+        <h1 class="text-2xl font-semibold tracking-tight">
+          {{ t("server.metrics.title") }}
+        </h1>
+        <p class="mt-1 text-sm text-muted-foreground">{{ server.name }}</p>
       </div>
-      <Button
-        v-if="
-          connectionStatus === 'disconnected' || connectionStatus === 'error'
-        "
-        variant="ghost"
-        size="sm"
-        class="h-7 px-2"
-        @click="handleReconnect"
+      <span
+        v-if="live"
+        class="inline-flex items-center gap-2 text-sm text-muted-foreground"
       >
-        <Icon name="lucide:refresh-cw" class="mr-1.5 h-3.5 w-3.5" />
-        {{ t("server.metrics.reconnect") }}
-      </Button>
-    </div>
-
-    <!-- Connecting state -->
+        <span class="size-2 rounded-full bg-emerald-500" />{{
+          t("server.metrics.live")
+        }}
+      </span>
+    </header>
     <div
-      v-if="connectionStatus === 'connecting'"
-      class="flex flex-col items-center justify-center py-12"
+      v-if="!live"
+      role="status"
+      class="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm"
     >
       <Icon
-        name="lucide:loader-2"
-        class="h-8 w-8 animate-spin text-muted-foreground"
+        :name="
+          error || !server.connected || connectionStatus === 'disconnected'
+            ? 'lucide:wifi-off'
+            : 'lucide:activity'
+        "
+        class="size-4 shrink-0 text-muted-foreground"
       />
-      <p class="mt-3 text-sm text-muted-foreground">
-        {{ t("server.metrics.connecting") }}
-      </p>
-    </div>
-
-    <!-- Error state -->
-    <div
-      v-else-if="error"
-      class="flex flex-col items-center justify-center py-12"
-    >
-      <div
-        class="rounded-lg border border-red-200 bg-red-50 p-4 dark:border-red-900 dark:bg-red-950"
+      <span class="min-w-0 flex-1">{{ statusMessage }}</span>
+      <Button
+        v-if="
+          server.connected && (error || connectionStatus === 'disconnected')
+        "
+        variant="outline"
+        size="sm"
+        @click="handleReconnect"
+        >{{ t("server.metrics.reconnect") }}</Button
       >
-        <div class="flex items-center gap-2">
-          <Icon
-            name="lucide:alert-circle"
-            class="h-5 w-5 text-red-600 dark:text-red-400"
-          />
-          <p class="text-sm text-red-600 dark:text-red-400">{{ error }}</p>
-        </div>
-      </div>
     </div>
-
-    <!-- Server not connected state -->
-    <div
-      v-else-if="!server.connected"
-      class="flex flex-col items-center justify-center py-12"
-    >
-      <div
-        class="rounded-lg border border-yellow-200 bg-yellow-50 p-4 dark:border-yellow-900 dark:bg-yellow-950"
-      >
-        <div class="flex items-center gap-2">
-          <Icon
-            name="lucide:wifi-off"
-            class="h-5 w-5 text-yellow-600 dark:text-yellow-400"
-          />
-          <p class="text-sm text-yellow-600 dark:text-yellow-400">
-            {{ t("server.metrics.serverDisconnected") }}
-          </p>
-        </div>
-      </div>
-    </div>
-
-    <!-- Disconnected state -->
-    <div
-      v-else-if="connectionStatus === 'disconnected'"
-      class="flex flex-col items-center justify-center py-12"
-    >
-      <div class="rounded-lg border border-muted bg-muted/50 p-4">
-        <div class="flex items-center gap-2">
-          <Icon name="lucide:unplug" class="h-5 w-5 text-muted-foreground" />
-          <p class="text-sm text-muted-foreground">
-            {{ t("server.metrics.streamDisconnected") }}
-          </p>
-        </div>
-      </div>
-    </div>
-
-    <!-- Connected state - interpret the stream, then show raw diagnostics. -->
-    <div v-else class="space-y-7">
-      <ServerMetricsOperationalSummary
-        :metrics="metrics"
+    <template v-if="metrics">
+      <ServerMetricsResourceHistory
         :history="history"
-        :system-info="systemInfo"
-        :server-cpu-cores="Number(server.cpu_cores || 0)"
-        :is-docker="isDocker"
+        :cores="systemInfo?.cpu_cores || Number(server.cpu_cores)"
+      />
+      <div
+        class="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
+      >
+        <ServerMetricsProcessesCard :processes="metrics.processes" />
+        <ServerMetricsNetworkCard
+          :network="metrics.network"
+          :history="history"
+        />
+      </div>
+      <ServerMetricsContainerHealth
+        v-if="isDocker"
         :containers="containers"
         :containers-loading="containersLoading"
         :containers-error="containersError"
       />
-
-      <section class="space-y-3">
-        <div>
-          <h4 class="text-sm font-semibold">
-            {{ t("server.metrics.liveResources") }}
-          </h4>
-          <p class="text-xs text-muted-foreground">
-            {{ t("server.metrics.liveResourcesDescription") }}
-          </p>
-        </div>
-        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <ServerMetricsCpuCard :metrics="metrics" :history="history" />
-          <ServerMetricsMemoryCard :metrics="metrics" :history="history" />
-          <ServerMetricsDiskCard :metrics="metrics" />
-          <ServerMetricsLoadCard :metrics="metrics" :history="history" />
-        </div>
-      </section>
-
-      <section class="space-y-3">
-        <div>
-          <h4 class="text-sm font-semibold">
-            {{ t("server.metrics.diagnostics") }}
-          </h4>
-          <p class="text-xs text-muted-foreground">
-            {{ t("server.metrics.diagnosticsDescription") }}
-          </p>
-        </div>
-        <div class="grid gap-3 sm:grid-cols-2">
-          <ServerMetricsProcessesCard :processes="metrics?.processes || []" />
-          <ServerMetricsNetworkCard
-            :network="metrics?.network || null"
-            :history="history"
-          />
-        </div>
-      </section>
-
-      <!-- System Info row -->
-      <ServerMetricsSystemInfoCard :system-info="systemInfo" />
-    </div>
+    </template>
+    <ServerMetricsSystemInfoCard v-if="systemInfo" :system-info="systemInfo" />
   </div>
 </template>

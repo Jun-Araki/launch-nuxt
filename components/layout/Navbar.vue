@@ -2300,12 +2300,14 @@ const navigateTo = (path: string) => {
 
     <!-- Site Detail Navigation -->
     <div v-if="showSiteTabs" class="px-4 lg:px-8">
-      <div class="flex items-center justify-between py-2">
+      <div
+        class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2"
+      >
         <!-- Breadcrumb: Servers / ServerName / SiteAddress -->
-        <div class="flex items-center gap-3">
+        <div class="flex min-w-0 max-w-full items-center gap-2 sm:gap-3">
           <NuxtLink
             to="/servers"
-            class="flex items-center gap-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+            class="flex shrink-0 items-center gap-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
           >
             <Server class="h-4 w-4" />
             {{ navLabel("servers") }}
@@ -2313,23 +2315,27 @@ const navigateTo = (path: string) => {
           <span class="text-muted-foreground">/</span>
           <NuxtLink
             :to="`/servers/${serverId}`"
-            class="flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+            class="flex min-w-0 items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
           >
             <span
-              class="h-2 w-2 rounded-full"
+              class="size-2 shrink-0 rounded-full"
               :class="serverConnected ? 'bg-emerald-500' : 'bg-red-500'"
             />
-            {{ serverName || t("common.loading") }}
+            <span class="truncate" :title="serverName || undefined">{{
+              serverName || t("common.loading")
+            }}</span>
           </NuxtLink>
           <span class="text-muted-foreground">/</span>
-          <div class="flex items-center gap-2">
-            <Globe class="h-4 w-4 text-muted-foreground" />
-            <span class="text-sm font-medium">{{
-              siteAddress || t("common.loading")
-            }}</span>
+          <div class="flex min-w-0 items-center gap-2">
+            <Globe class="size-4 shrink-0 text-muted-foreground" />
+            <span
+              class="truncate text-sm font-medium"
+              :title="siteAddress || undefined"
+              >{{ siteAddress || t("common.loading") }}</span
+            >
             <span
               v-if="siteType"
-              class="rounded bg-muted px-2 py-0.5 text-xs font-medium"
+              class="hidden shrink-0 rounded bg-muted px-2 py-0.5 text-xs font-medium sm:inline"
             >
               {{ siteTypeLabels[siteType] || siteType }}
             </span>
@@ -2338,13 +2344,13 @@ const navigateTo = (path: string) => {
               :href="siteUrl"
               target="_blank"
               rel="noreferrer"
-              class="text-muted-foreground hover:text-foreground"
+              class="shrink-0 text-muted-foreground hover:text-foreground"
             >
               <Icon name="lucide:external-link" class="h-4 w-4" />
             </a>
           </div>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <SharedLogsSheet
             v-if="serverId && siteId"
             :server-id="serverId"
