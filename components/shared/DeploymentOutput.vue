@@ -7,7 +7,7 @@ import {
   Maximize2,
   ArrowLeft,
 } from "lucide-vue-next";
-import { useClipboard } from "@vueuse/core";
+import { useClipboard, useVirtualList } from "@vueuse/core";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { readDeploymentLog } from "~/utils/deploymentLog";
@@ -70,16 +70,24 @@ const changeFull = () => {
   full.value = !full.value;
   search.value = "";
 };
-const panel = ref<HTMLElement>();
+// Keep full transcripts searchable while mounting only the visible lines.
+const {
+  list: rendered,
+  containerProps,
+  wrapperProps,
+  scrollTo,
+} = useVirtualList(visible, { itemHeight: 24, overscan: 12 });
+const panel = containerProps.ref;
 const follow = ref(true);
 const onScroll = () => {
+  containerProps.onScroll();
   const el = panel.value;
   if (el) follow.value = el.scrollHeight - el.clientHeight - el.scrollTop < 30;
 };
 watch(
-  [() => active.value?.id, full],
+  [() => active.value?.id, full, search],
   () => {
-    if (panel.value) panel.value.scrollTop = 0;
+    if (panel.value) scrollTo(0);
     follow.value = true;
   },
   { flush: "post" },
@@ -211,22 +219,24 @@ watch(
             )
           }}
         </p>
-        <div
-          v-for="line in visible"
-          :key="line.n"
-          class="grid min-w-full w-max grid-cols-[3.25rem_1fr] font-mono text-sm leading-6"
-          :class="
-            active?.state === 'failed' &&
-            /\b(?:error|failed|fatal|could not resolve)\b/i.test(line.text)
-              ? 'bg-red-500/10 text-red-700 dark:text-red-300'
-              : ''
-          "
-        >
-          <span
-            aria-hidden="true"
-            class="select-none border-r pr-3 text-right tabular-nums text-muted-foreground"
-            >{{ line.n }}</span
-          ><span class="whitespace-pre px-4">{{ line.text }}</span>
+        <div v-bind="wrapperProps">
+          <div
+            v-for="{ data: line } in rendered"
+            :key="line.n"
+            class="grid min-w-full w-max grid-cols-[3.25rem_1fr] font-mono text-sm leading-6"
+            :class="
+              active?.state === 'failed' &&
+              /\b(?:error|failed|fatal|could not resolve)\b/i.test(line.text)
+                ? 'bg-red-500/10 text-red-700 dark:text-red-300'
+                : ''
+            "
+          >
+            <span
+              aria-hidden="true"
+              class="select-none border-r pr-3 text-right tabular-nums text-muted-foreground"
+              >{{ line.n }}</span
+            ><span class="whitespace-pre px-4">{{ line.text }}</span>
+          </div>
         </div>
       </div>
       <footer
