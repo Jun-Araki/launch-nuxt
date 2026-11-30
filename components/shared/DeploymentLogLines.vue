@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useVirtualList } from "@vueuse/core";
+import { nextTick } from "vue";
 import type { DeploymentLogLine } from "~/utils/deploymentLog";
 
 const props = defineProps<{
@@ -7,26 +8,47 @@ const props = defineProps<{
   label: string;
   live?: boolean;
 }>();
+const emit = defineEmits<{ "follow-change": [following: boolean] }>();
 const rowHeight = 24;
 const { list, containerProps, wrapperProps } = useVirtualList(
   toRef(props, "lines"),
   { itemHeight: rowHeight, overscan: 8 },
 );
 const panel = containerProps.ref;
-const following = ref(true);
+let following = true;
+let lastScrollTop = 0;
+
+function readPosition(el: HTMLElement) {
+  lastScrollTop = el.scrollTop;
+  // scrollTop can be fractional while the two heights are rounded to pixels.
+  const atBottom = el.scrollHeight - el.clientHeight - el.scrollTop <= 1;
+  if (following !== atBottom) {
+    following = atBottom;
+    emit("follow-change", following);
+  }
+}
 function onScroll() {
   containerProps.onScroll();
   const el = panel.value;
-  if (el)
-    following.value =
-      el.scrollHeight - el.scrollTop - el.clientHeight < rowHeight;
+  // A paused reader can catch up after the next step has already started.
+  if (el && (props.live || !following)) readPosition(el);
 }
 function followOutput() {
-  if (props.live && following.value && panel.value)
-    panel.value.scrollTop = panel.value.scrollHeight;
+  const el = panel.value;
+  if (!props.live || !following || !el) return;
+  el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight);
+  lastScrollTop = el.scrollTop;
+  containerProps.onScroll();
 }
 onMounted(followOutput);
-watch(() => props.lines.length, followOutput, { flush: "post" });
+watch([() => props.lines, () => props.live], ([, live], [, wasLive]) => {
+  const el = panel.value;
+  if (!live || !el) return;
+  // A scroll may already have moved the viewport before its event is delivered.
+  // Read against the old content height, then follow after the new rows render.
+  if (wasLive && el.scrollTop !== lastScrollTop) readPosition(el);
+  if (following) void nextTick(followOutput);
+});
 </script>
 <template>
   <div
@@ -34,7 +56,7 @@ watch(() => props.lines.length, followOutput, { flush: "post" });
     tabindex="0"
     role="region"
     :aria-label="label"
-    class="max-h-96 overflow-auto focus-visible:outline-ring"
+    class="max-h-96 overflow-auto scroll-auto [overflow-anchor:none] focus-visible:outline-ring"
     :style="{ height: lines.length * rowHeight + 'px' }"
     @scroll="onScroll"
   >

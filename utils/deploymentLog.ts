@@ -68,6 +68,7 @@ export function readDeploymentLog(raw: string, status: string) {
   }
 
   return {
+    state,
     lines,
     preamble,
     steps,
