@@ -184,13 +184,5 @@ const getCommitUrl = (sha: string): string | null => {
         </div>
       </div>
     </div>
-
-    <div
-      v-else
-      class="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed bg-card py-8 text-muted-foreground"
-    >
-      <Icon name="lucide:rocket" class="size-8" />
-      <span class="text-sm">{{ t("site.deployBlock.empty") }}</span>
-    </div>
   </div>
 </template>

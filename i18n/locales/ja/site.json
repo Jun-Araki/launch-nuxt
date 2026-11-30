@@ -66,6 +66,8 @@
       "emptyDescription": "サイトを作成すると、ここに表示されます。"
     },
     "overview": {
+      "siteInstalled": "サイトのインストール完了",
+      "installFailed": "サイトのインストール失敗",
       "currentDeployment": "進行中のデプロイ",
       "revision": "リビジョン",
       "startedAt": "開始日時",

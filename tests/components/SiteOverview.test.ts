@@ -1,4 +1,4 @@
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { computed, ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SiteOverview from "../../components/site/Overview.vue";
@@ -52,4 +52,76 @@ describe("site overview", () => {
       expect(wrapper.text()).not.toContain("php84");
     },
   );
+
+  it("shows the installation timestamp while history loads and the deployment when it arrives", async () => {
+    let resolveHistory!: (response: unknown) => void;
+    vi.mocked($api).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveHistory = resolve;
+        }),
+    );
+    const installed = "2026-11-30T09:00:00Z";
+    const wrapper = mount(SiteOverview, {
+      props: {
+        server: { id: "server" } as never,
+        site: { id: "site", type: "static", installed_at: installed } as never,
+      },
+      global: {
+        stubs: {
+          SharedDateTooltip: true,
+          SiteLoadBalancedBanner: true,
+          SiteAutodeploy: true,
+          OverviewDetails: true,
+          NuxtLink: true,
+          Icon: true,
+        },
+      },
+    });
+    expect(wrapper.text()).toContain("Site installed");
+    expect(
+      wrapper.findComponent({ name: "SharedDateTooltip" }).attributes("date"),
+    ).toBe(installed);
+    resolveHistory({
+      data: [
+        {
+          id: "first",
+          site_id: "site",
+          status: "finished",
+          created_at: installed,
+          commit_data: { message: "Initial release" },
+        },
+      ],
+    });
+    await flushPromises();
+    expect(wrapper.text()).toContain("Initial release");
+    expect(wrapper.text()).not.toContain("Site installed");
+    wrapper.unmount();
+  });
+
+  it("keeps the installation visible when a site has no recorded deployment history", async () => {
+    const wrapper = mount(SiteOverview, {
+      props: {
+        server: { id: "server" } as never,
+        site: {
+          id: "site",
+          type: "laravel",
+          installed_at: "2026-11-30T09:00:00Z",
+        } as never,
+      },
+      global: {
+        stubs: {
+          SharedDateTooltip: true,
+          SiteLaravelOverview: true,
+          SiteLoadBalancedBanner: true,
+          SiteAutodeploy: true,
+          Icon: true,
+        },
+      },
+    });
+    await flushPromises();
+    expect(wrapper.text()).toContain("Site installed");
+    expect(wrapper.text()).not.toContain("No deployment");
+    wrapper.unmount();
+  });
 });

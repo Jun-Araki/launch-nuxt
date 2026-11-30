@@ -117,7 +117,10 @@ const dateLabel = (date: string) =>
     : "—";
 </script>
 <template>
-  <section class="space-y-4 rounded-lg border bg-card p-4 sm:p-5">
+  <section
+    v-if="rows.length || loading || failed || database"
+    class="space-y-4 rounded-lg border bg-card p-4 sm:p-5"
+  >
     <div v-if="current" class="space-y-3 border-b pb-4">
       <h2 class="text-lg font-semibold">
         {{
@@ -227,15 +230,7 @@ const dateLabel = (date: string) =>
       </table>
     </div>
     <p v-else-if="!failed" role="status" class="text-sm text-muted-foreground">
-      {{
-        t(
-          loading
-            ? "workload.actions.loading"
-            : database
-              ? "site.overview.noActions"
-              : "workload.application.general.operational.noHistoryTitle",
-        )
-      }}
+      {{ t(loading ? "workload.actions.loading" : "site.overview.noActions") }}
     </p>
   </section>
 </template>

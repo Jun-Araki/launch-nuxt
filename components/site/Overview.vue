@@ -105,6 +105,19 @@ const records = computed(() => {
         };
   return [row, ...deployments.value.filter((item) => item.id !== latest.id)];
 });
+const installation = computed(() => {
+  if (props.site.installation_failed_at)
+    return {
+      label: t("site.overview.installFailed"),
+      date: props.site.installation_failed_at,
+    };
+  if (props.site.installed_at)
+    return {
+      label: t("site.overview.siteInstalled"),
+      date: props.site.installed_at,
+    };
+  return null;
+});
 const runtimeDetails = computed(() =>
   [
     { label: t("workload.fields.path"), value: props.site.path },
@@ -126,6 +139,7 @@ const canAutoDeploy = computed(
     />
     <SiteLoadBalancedBanner :site="site" />
     <OverviewHistory
+      v-if="records.length || failed || !installation"
       :server-id="server.id"
       :records="records"
       :loading="loading"
@@ -133,6 +147,13 @@ const canAutoDeploy = computed(
       :history-tab="canAutoDeploy ? 'tab' : undefined"
       @refresh="!readingHistory && historyRevision++"
     />
+    <div
+      v-else
+      class="flex items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3 text-sm"
+    >
+      <span class="font-medium">{{ installation.label }}</span>
+      <SharedDateTooltip :date="installation.date" />
+    </div>
     <SiteLaravelOverview
       v-if="site.type === 'laravel'"
       :server-id="server.id"

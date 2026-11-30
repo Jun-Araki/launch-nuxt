@@ -66,6 +66,8 @@
       "emptyDescription": "Your sites will appear here once they have been created."
     },
     "overview": {
+      "siteInstalled": "Site installed",
+      "installFailed": "Site installation failed",
       "currentDeployment": "Current deployment",
       "revision": "Revision",
       "startedAt": "Started at",

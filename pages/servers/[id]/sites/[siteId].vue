@@ -163,6 +163,16 @@ const fetchSite = async () => {
       `/servers/${serverId.value}/sites/${siteId.value}`,
     );
     if (request !== siteRequest) return;
+    const known =
+      site.value?.id === siteData.data.id ? site.value.latest_deployment : null;
+    const incoming = siteData.data.latest_deployment;
+    if (
+      known &&
+      (!incoming ||
+        Date.parse(known.created_at) > Date.parse(incoming.created_at))
+    ) {
+      siteData.data.latest_deployment = known;
+    }
     site.value = siteData.data;
   } catch (error: unknown) {
     if (request !== siteRequest) return;
