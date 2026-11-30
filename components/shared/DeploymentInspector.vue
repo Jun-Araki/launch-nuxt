@@ -64,7 +64,7 @@ const seconds = computed(() => {
 const icons = {
   completed: "lucide:circle-check",
   failed: "lucide:circle-x",
-  running: "lucide:circle-dot",
+  running: "lucide:loader-circle",
   pending: "lucide:clock",
   cancelled: "lucide:circle-minus",
 };
@@ -103,9 +103,10 @@ const icons = {
             'text-emerald-600 dark:text-emerald-400': state === 'completed',
           }"
         >
-          <Icon :name="icons[state]" />{{
-            t("site.deploymentLogs.states." + state)
-          }}
+          <Icon
+            :name="icons[state]"
+            :class="{ 'motion-safe:animate-spin': state === 'running' }"
+          />{{ t("site.deploymentLogs.states." + state) }}
         </span>
         <span v-if="seconds !== undefined">{{
           t("site.deploymentLogs.seconds", { n: seconds })

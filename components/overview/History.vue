@@ -36,6 +36,9 @@ const rows = computed(() =>
         ? record.commit_data?.sha || record.git_hash
         : record.commit_sha;
       const active = activeStatuses.includes(record.status);
+      const running = active && record.status !== "pending";
+      const nativeStatus =
+        record.status === "installing" ? "deploying" : record.status;
       const completed = ["success", "completed", "finished"].includes(
         record.status,
       );
@@ -45,14 +48,14 @@ const rows = computed(() =>
         : failed
           ? t("site.status.failed")
           : native
-            ? t("site.status." + record.status, record.status)
+            ? t("site.status." + nativeStatus, nativeStatus)
             : t("workload.status." + record.status, record.status);
       const verb = !native && record.action;
       return {
         id: record.id,
         task: record.task_id,
         active,
-        queued: record.status === "pending",
+        running,
         runUrl:
           !native &&
           record.trigger_source === "github_actions" &&
@@ -62,7 +65,7 @@ const rows = computed(() =>
             ? record.gha_run_url
             : null,
         label,
-        icon: active
+        icon: running
           ? "lucide:loader-circle"
           : completed
             ? "lucide:circle-check"
@@ -89,7 +92,7 @@ const rows = computed(() =>
 );
 const current = computed(
   () =>
-    rows.value.find((row) => row.active && !row.queued) ||
+    rows.value.find((row) => row.running) ||
     rows.value.find((row) => row.active),
 );
 // A task ID or terminal event can arrive while the socket is disconnected.
@@ -134,9 +137,11 @@ const dateLabel = (date: string) =>
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="min-w-0 space-y-1">
           <Badge variant="warning"
-            ><Icon :name="current.icon" class="size-3.5" />{{
-              current.label
-            }}</Badge
+            ><Icon
+              :name="current.icon"
+              class="size-3.5"
+              :class="{ 'motion-safe:animate-spin': current.running }"
+            />{{ current.label }}</Badge
           >
           <p class="break-words font-medium">{{ current.title }}</p>
           <p v-if="current.ref" class="text-xs text-muted-foreground">
@@ -209,9 +214,11 @@ const dateLabel = (date: string) =>
           <tr v-for="row in rows.slice(0, 3)" :key="row.id">
             <td class="p-2">
               <Badge :variant="row.variant" class="h-auto px-2 py-0.5"
-                ><Icon :name="row.icon" class="size-3.5" />{{
-                  row.label
-                }}</Badge
+                ><Icon
+                  :name="row.icon"
+                  class="size-3.5"
+                  :class="{ 'motion-safe:animate-spin': row.running }"
+                />{{ row.label }}</Badge
               >
             </td>
             <td class="max-w-60 break-words p-2">{{ row.title }}</td>

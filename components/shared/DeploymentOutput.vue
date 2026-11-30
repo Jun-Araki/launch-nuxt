@@ -6,7 +6,8 @@ import {
   LoaderCircle,
   Search,
 } from "lucide-vue-next";
-import { useClipboard } from "@vueuse/core";
+import { nextTick } from "vue";
+import { useClipboard, useEventListener } from "@vueuse/core";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import {
@@ -22,11 +23,12 @@ const props = defineProps<{
 }>();
 defineEmits<{ retry: [] }>();
 const { t } = useI18n();
-const view = ref<"steps" | "full">("steps");
+const preferredView = ref<"steps" | "full">("steps");
 const views = ["steps", "full"] as const;
 const search = ref("");
 const query = computed(() => search.value.trim().toLowerCase());
 const log = computed(() => readDeploymentLog(props.raw, props.status));
+const hasSteps = computed(() => log.value.steps.length > 0);
 const matches = (text: string) => text.toLowerCase().includes(query.value);
 const matchingLines = (lines: DeploymentLogLine[]) =>
   query.value ? lines.filter((line) => matches(line.text)) : lines;
@@ -44,10 +46,84 @@ const sections = computed(() =>
 // its heading arrives and folds when the next heading starts.
 const overrides = reactive(new Map<string, boolean>());
 const last = computed(() => log.value.steps.at(-1)?.id);
+const viewer = ref<HTMLElement>();
+const page = computed(() =>
+  viewer.value?.closest<HTMLElement>("#workspace-content"),
+);
+const pageFollowing = ref(true);
+const pausedRegion = ref<string>();
+const following = computed(() => pageFollowing.value && !pausedRegion.value);
+const openStep = ref<string>();
+watch(
+  [last, following],
+  ([id, follow]) => {
+    if (follow || !id) openStep.value = id;
+  },
+  { immediate: true },
+);
+const view = computed(() => (openStep.value ? preferredView.value : "full"));
+
 function isOpen(id: string) {
-  return overrides.get(id) ?? (Boolean(query.value) || id === last.value);
+  return overrides.get(id) ?? (Boolean(query.value) || id === openStep.value);
 }
-watch(query, () => overrides.clear());
+function setRegionFollowing(id: string, follow: boolean) {
+  if (!follow) pausedRegion.value = id;
+  else if (pausedRegion.value === id) pausedRegion.value = undefined;
+}
+function selectView(option: "steps" | "full") {
+  preferredView.value = option;
+  pausedRegion.value = undefined;
+  openStep.value = last.value;
+}
+function toggleStep(id: string) {
+  const open = !isOpen(id);
+  overrides.set(id, open);
+  if (!open && pausedRegion.value === id) pausedRegion.value = undefined;
+}
+watch(query, () => {
+  overrides.clear();
+  pausedRegion.value = undefined;
+});
+
+// The app shell and each long log pane scroll independently. Pin the outer
+// viewport only while the reader is following at both levels.
+let lastPageTop = 0;
+function readPageScroll() {
+  const el = page.value;
+  if (!el || !viewer.value || el.scrollTop === lastPageTop) return;
+  const movingDown = el.scrollTop > lastPageTop;
+  lastPageTop = el.scrollTop;
+  pageFollowing.value =
+    movingDown &&
+    (viewer.value.getBoundingClientRect().bottom <=
+      el.getBoundingClientRect().bottom + 1 ||
+      el.scrollHeight - el.clientHeight - el.scrollTop <= 1);
+}
+useEventListener(page, "scroll", readPageScroll, { passive: true });
+function followOutput() {
+  const el = page.value;
+  if (
+    !el ||
+    !viewer.value ||
+    !following.value ||
+    query.value ||
+    log.value.state !== "running"
+  )
+    return;
+  const distance =
+    viewer.value.getBoundingClientRect().bottom -
+    el.getBoundingClientRect().bottom;
+  if (distance > 0) el.scrollTop += Math.ceil(distance);
+  lastPageTop = el.scrollTop;
+}
+onMounted(() => {
+  lastPageTop = page.value?.scrollTop ?? 0;
+  if (log.value.lines.length) followOutput();
+});
+watch([() => props.raw, following], () => {
+  readPageScroll();
+  void nextTick(followOutput);
+});
 const { copy, copied } = useClipboard({ legacy: true });
 function copyTranscript() {
   return copy(log.value.lines.map((line) => line.raw).join("\n"));
@@ -59,7 +135,7 @@ const hasResults = computed(() =>
 );
 </script>
 <template>
-  <section class="min-w-0 space-y-3 py-4">
+  <section ref="viewer" class="min-w-0 space-y-3 py-4 [overflow-anchor:none]">
     <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
       <div class="flex items-center gap-1">
         <div
@@ -72,13 +148,14 @@ const hasResults = computed(() =>
             :key="option"
             type="button"
             :aria-pressed="view === option"
-            class="rounded px-3 py-1 text-sm font-medium focus-visible:outline-ring"
+            :disabled="option === 'steps' && !hasSteps"
+            class="rounded px-3 py-1 text-sm font-medium focus-visible:outline-ring disabled:opacity-50"
             :class="
               view === option
                 ? 'bg-background text-foreground shadow-sm'
                 : 'text-muted-foreground hover:text-foreground'
             "
-            @click="view = option"
+            @click="selectView(option)"
           >
             {{
               t(
@@ -91,16 +168,14 @@ const hasResults = computed(() =>
         </div>
         <SharedDeploymentStepHelp />
       </div>
-      <div
-        class="flex w-full min-w-0 items-center justify-end gap-2 sm:w-auto"
-      >
+      <div class="flex w-full min-w-0 items-center justify-end gap-2 sm:w-auto">
         <label class="relative min-w-32 flex-1 sm:flex-none"
           ><Search
             aria-hidden="true"
             class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
-            type="search"
             v-model="search"
+            type="search"
             :aria-label="t('site.deploymentLogs.find')"
             :placeholder="t('site.deploymentLogs.find')"
             class="h-9 w-full pl-8 sm:w-52"
@@ -151,7 +226,8 @@ const hasResults = computed(() =>
         <SharedDeploymentLogLines
           :lines="transcript"
           :label="t('site.deploymentLogs.full')"
-          :live="!query && !!log.activeStepId"
+          :live="!query && pageFollowing && log.state === 'running'"
+          @follow-change="setRegionFollowing('full', $event)"
         />
       </div>
       <template v-else>
@@ -159,7 +235,6 @@ const hasResults = computed(() =>
           <SharedDeploymentLogLines
             :lines="preamble"
             :label="t('site.deploymentLogs.output')"
-            :live="!query && !sections.length && status === 'running'"
           />
         </div>
         <div v-for="{ step, lines } in sections" :key="step.id">
@@ -169,7 +244,7 @@ const hasResults = computed(() =>
             :aria-controls="'step-output-' + step.id"
             class="flex min-h-12 w-full items-center gap-2.5 px-3 py-2 text-left hover:bg-muted/50 focus-visible:outline-ring sm:px-4"
             :class="log.activeStepId === step.id ? 'bg-amber-500/5' : ''"
-            @click="overrides.set(step.id, !isOpen(step.id))"
+            @click="toggleStep(step.id)"
           >
             <ChevronRight
               aria-hidden="true"
@@ -192,15 +267,16 @@ const hasResults = computed(() =>
             }}</span>
           </button>
           <div
-            :id="'step-output-' + step.id"
             v-show="isOpen(step.id)"
+            :id="'step-output-' + step.id"
             class="border-t bg-muted/20 py-2"
           >
             <SharedDeploymentLogLines
               v-if="isOpen(step.id) && lines.length"
               :lines="lines"
               :label="step.title"
-              :live="log.activeStepId === step.id && !query"
+              :live="log.activeStepId === step.id && !query && pageFollowing"
+              @follow-change="setRegionFollowing(step.id, $event)"
             />
             <p
               v-else-if="!lines.length"

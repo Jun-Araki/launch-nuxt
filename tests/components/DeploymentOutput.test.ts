@@ -59,6 +59,25 @@ describe("deployment output", () => {
     expect(steps().some((b) => b.text().includes("Running"))).toBe(false);
   });
 
+  it("keeps the step being read open until the reader returns to its bottom", async () => {
+    const view = render();
+    await flushPromises();
+    const install = view
+      .findAllComponents(SharedDeploymentLogLines)
+      .find((pane) => pane.props("label") === "Install dependencies")!;
+    install.vm.$emit("follow-change", false);
+    await view.setProps({ raw: build });
+    const expanded = () =>
+      view
+        .findAll("button[aria-controls^='step-output-']")
+        .map((button) => button.attributes("aria-expanded"));
+    expect(expanded()).toEqual(["true", "false"]);
+    install.vm.$emit("follow-change", true);
+    await flushPromises();
+    expect(expanded()).toEqual(["false", "true"]);
+    expect(view.text()).toContain("Transforming modules");
+  });
+
   it("filters by step title or output and keeps headings bold in the full transcript", async () => {
     const title =
       "Install dependencies for the storefront background and scheduled workloads";
@@ -101,20 +120,42 @@ describe("deployment output", () => {
     expect(tooltip?.textContent).toContain("on its own line");
   });
 
-  it("reads an older unmarked log in either view without generating sections", async () => {
+  it("shows the full log for an archived deployment without headings", async () => {
     const view = render(
       "::LAUNCH::deploy_step::building_image\nBuilding image\n",
       "finished",
     );
-    const modes = view.get('[role="group"]').findAll("button");
-    expect(modes.map((b) => b.text())).toEqual(["Steps", "Full log"]);
-    for (const mode of modes) {
-      await mode.trigger("click");
-      expect(view.find("button[aria-controls^='step-output-']").exists()).toBe(
-        false,
-      );
-      expect(view.get('[role="region"]').text()).toContain("Building image");
-      expect(view.text()).not.toContain("::LAUNCH::");
-    }
+    await flushPromises();
+    const [steps, full] = view.get('[role="group"]').findAll("button");
+    expect(steps.element.disabled).toBe(true);
+    expect(full.attributes("aria-pressed")).toBe("true");
+    expect(view.get('[role="region"][aria-label="Full log"]').text()).toContain(
+      "Building image",
+    );
+    expect(view.text()).not.toContain("::LAUNCH::");
   });
+
+  it.each([false, true])(
+    "follows an incoming heading unless full log was chosen (%s)",
+    async (chooseFull) => {
+      const view = render("Connecting\n** Install dep");
+      const [steps, full] = view.get('[role="group"]').findAll("button");
+      expect(steps.element.disabled).toBe(true);
+      expect(full.attributes("aria-pressed")).toBe("true");
+      expect(view.getComponent(SharedDeploymentLogLines).props("live")).toBe(
+        true,
+      );
+      if (chooseFull) await full.trigger("click");
+      await view.setProps({ raw: initial });
+      expect(steps.element.disabled).toBe(false);
+      expect(full.attributes("aria-pressed")).toBe(String(chooseFull));
+      if (!chooseFull) {
+        expect(
+          view
+            .get("button[aria-controls^='step-output-']")
+            .attributes("aria-expanded"),
+        ).toBe("true");
+      }
+    },
+  );
 });
