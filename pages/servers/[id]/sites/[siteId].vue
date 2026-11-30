@@ -4,6 +4,7 @@ import {
   useDeploymentEvents,
   useSiteEvents,
 } from "~/composables/useChannelEvents";
+import { useLiveRefresh } from "~/composables/useLiveRefresh";
 import type { Deployment, Server, Site } from "~/types";
 
 definePageMeta({
@@ -107,7 +108,11 @@ useDeploymentEvents(teamId, (data, event) => {
   ) {
     applyOptimisticDeployment(data.deployment_id, data.status);
   }
-  if (isTerminal) {
+  if (
+    isTerminal ||
+    event === "deployment.started" ||
+    event === "deployment.rollback.started"
+  ) {
     scheduleRefetch();
   }
 });
@@ -145,10 +150,8 @@ const activeTab = ref(getInitialTab());
 // Watch for tab changes from URL (navbar navigation)
 watch(
   () => route.query.tab,
-  (newTab) => {
-    if (newTab && validTabs.includes(newTab as string)) {
-      activeTab.value = newTab as string;
-    }
+  () => {
+    activeTab.value = getInitialTab();
   },
 );
 
@@ -160,6 +163,16 @@ const fetchSite = async () => {
       `/servers/${serverId.value}/sites/${siteId.value}`,
     );
     if (request !== siteRequest) return;
+    const known =
+      site.value?.id === siteData.data.id ? site.value.latest_deployment : null;
+    const incoming = siteData.data.latest_deployment;
+    if (
+      known &&
+      (!incoming ||
+        Date.parse(known.created_at) > Date.parse(incoming.created_at))
+    ) {
+      siteData.data.latest_deployment = known;
+    }
     site.value = siteData.data;
   } catch (error: unknown) {
     if (request !== siteRequest) return;
@@ -169,6 +182,7 @@ const fetchSite = async () => {
     if (status === 404) navigateTo(`/servers/${serverId.value}`);
   }
 };
+const refreshFeatures = useLiveRefresh(fetchSite, 0);
 useSiteEvents(
   teamId,
   (data, event) => {
@@ -194,6 +208,11 @@ const handleAutoRestartUpdated = (enabled: boolean) => {
     ...site.value,
     auto_restart_queue: enabled,
   };
+};
+
+const handleAutoDeployUpdated = (enabled: boolean) => {
+  if (!site.value) return;
+  site.value = { ...site.value, auto_deployment: enabled };
 };
 
 onMounted(async () => {
@@ -224,18 +243,12 @@ onMounted(async () => {
   <div v-else-if="site && server" class="pb-10">
     <!-- Tab Content -->
     <div v-if="activeTab === 'general'" class="space-y-4">
-      <SiteDeployBlock
-        v-if="!['wordpress', 'phpmyadmin'].includes(site.type)"
+      <SiteOverview
+        :key="site.id"
         :server="server"
         :site="site"
-      />
-      <SiteLoadBalancedBanner :site="site" />
-      <SiteOverview :server="server" :site="site" />
-      <SiteLaravelFeatures
-        v-if="site.type === 'laravel'"
-        :server-id="server.id"
-        :site="site"
-        @updated="fetchSite"
+        @updated="refreshFeatures"
+        @auto-deploy-updated="handleAutoDeployUpdated"
       />
     </div>
 

@@ -14,9 +14,14 @@ interface Props {
   taskId: string;
   commitMessage?: string;
   commitSha?: string;
+  live?: boolean;
 }
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), {
+  commitMessage: "",
+  commitSha: "",
+  live: false,
+});
 const { t } = useI18n();
 
 const isOpen = ref(false);
@@ -38,17 +43,17 @@ const description = computed(() => {
   <Sheet v-model:open="isOpen">
     <SheetTrigger as-child>
       <Button variant="outline" size="sm">
-        <Icon name="lucide:scroll-text" class="mr-2 block size-4" />
-        {{ t("site.deploymentLogs.view") }}
+        <Icon :name="live ? 'lucide:terminal' : 'lucide:scroll-text'" />
+        {{ t(live ? "site.deploymentLogs.live" : "site.deploymentLogs.view") }}
       </Button>
     </SheetTrigger>
     <SheetContent
-      class="!inset-y-auto !top-16 !bottom-4 !right-3 !h-[calc(100vh-5rem)] w-full rounded-lg border sm:max-w-4xl flex flex-col overflow-hidden outline-none"
+      class="!inset-y-auto !top-16 !bottom-4 !right-3 !h-auto w-[calc(100%_-_1.5rem)] rounded-lg border sm:max-w-4xl flex flex-col overflow-hidden outline-none"
     >
       <SheetHeader class="shrink-0">
         <SheetTitle>{{ t("site.deploymentLogs.title") }}</SheetTitle>
-        <SheetDescription v-if="description">
-          {{ description }}
+        <SheetDescription v-if="description || live">
+          {{ description || t("site.deploymentLogs.liveDescription") }}
         </SheetDescription>
       </SheetHeader>
       <div class="mt-4 flex flex-col flex-1 min-h-0">

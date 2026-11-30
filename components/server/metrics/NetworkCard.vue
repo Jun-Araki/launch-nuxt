@@ -31,7 +31,10 @@ const formatBytes = (bytes: number) => {
 
   const units = ["B", "KB", "MB", "GB", "TB"];
   const k = 1024;
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  const i = Math.max(
+    0,
+    Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(k))),
+  );
 
   return `${(bytes / Math.pow(k, i)).toFixed(1)} ${units[i]}`;
 };
@@ -41,7 +44,10 @@ const formatRate = (bytesPerSec: number) => {
 
   const units = ["B/s", "KB/s", "MB/s", "GB/s"];
   const k = 1024;
-  const i = Math.floor(Math.log(bytesPerSec) / Math.log(k));
+  const i = Math.max(
+    0,
+    Math.min(units.length - 1, Math.floor(Math.log(bytesPerSec) / Math.log(k))),
+  );
 
   return `${(bytesPerSec / Math.pow(k, i)).toFixed(1)} ${units[i]}`;
 };
@@ -49,9 +55,7 @@ const formatRate = (bytesPerSec: number) => {
 
 <template>
   <div class="rounded-lg border border-border bg-card p-4">
-    <div
-      class="mb-3 flex items-center gap-2 text-xs font-medium text-muted-foreground"
-    >
+    <div class="mb-4 flex items-center gap-2 font-semibold">
       <Icon name="lucide:network" class="h-3.5 w-3.5" />
       {{ t("server.metrics.network") }}
     </div>
@@ -61,10 +65,10 @@ const formatRate = (bytesPerSec: number) => {
           <Icon name="lucide:arrow-down" class="h-3 w-3 text-green-500" />
           {{ t("server.metrics.download") }}
         </div>
-        <p class="text-sm font-semibold tabular-nums text-green-500">
+        <p class="text-xl font-semibold tabular-nums">
           {{ formatRate(network?.rx_rate || 0) }}
         </p>
-        <p class="text-[10px] text-muted-foreground">
+        <p class="text-xs text-muted-foreground">
           {{
             t("server.metrics.total", {
               value: formatBytes(network?.rx_bytes || 0),
@@ -77,10 +81,10 @@ const formatRate = (bytesPerSec: number) => {
           <Icon name="lucide:arrow-up" class="h-3 w-3 text-blue-500" />
           {{ t("server.metrics.upload") }}
         </div>
-        <p class="text-sm font-semibold tabular-nums text-blue-500">
+        <p class="text-xl font-semibold tabular-nums">
           {{ formatRate(network?.tx_rate || 0) }}
         </p>
-        <p class="text-[10px] text-muted-foreground">
+        <p class="text-xs text-muted-foreground">
           {{
             t("server.metrics.total", {
               value: formatBytes(network?.tx_bytes || 0),
@@ -98,7 +102,7 @@ const formatRate = (bytesPerSec: number) => {
           :data="rxHistory"
           color="rgb(34, 197, 94)"
           :max="maxRate"
-          :height="30"
+          :height="50"
         />
       </div>
       <div v-if="txHistory.length > 0">
@@ -106,7 +110,7 @@ const formatRate = (bytesPerSec: number) => {
           :data="txHistory"
           color="rgb(59, 130, 246)"
           :max="maxRate"
-          :height="30"
+          :height="50"
         />
       </div>
     </div>

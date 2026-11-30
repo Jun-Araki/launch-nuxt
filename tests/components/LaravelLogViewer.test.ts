@@ -62,6 +62,43 @@ afterEach(() => {
 });
 
 describe("Laravel site log viewer", () => {
+  it("shows a loading message initially and keeps entries visible during refresh", async () => {
+    let finishInitialLoad!: (result: ReturnType<typeof page>) => void;
+    let finishRefresh!: (result: ReturnType<typeof page>) => void;
+    api
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishInitialLoad = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishRefresh = resolve;
+          }),
+      );
+    const wrapper = mountViewer();
+
+    expect(wrapper.get('[role="status"]').text()).toContain(
+      "Loading Laravel logs",
+    );
+    expect(wrapper.find('input[type="search"]').exists()).toBe(false);
+    finishInitialLoad(page());
+    await flushPromises();
+
+    await wrapper
+      .findAll("button")
+      .find((button) => button.text() === "Refresh")!
+      .trigger("click");
+    expect(wrapper.findAll("details")).toHaveLength(2);
+    expect(wrapper.text()).toContain("Refreshing…");
+    expect(wrapper.text()).not.toContain("Loading Laravel logs");
+    finishRefresh(page([older]));
+    await flushPromises();
+    expect(wrapper.get("summary").text()).toContain("Job finished");
+  });
+
   it("shows timestamps in descending order and keeps full searchable entry details", async () => {
     api.mockResolvedValueOnce(page(undefined, active, "older-cursor"));
     api.mockResolvedValueOnce(page([older]));

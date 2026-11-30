@@ -33,6 +33,11 @@
     },
     "comingSoon": "近日公開",
     "metrics": {
+      "noWorkloads": "ワークロードコンテナはありません",
+      "live": "ライブ",
+      "lastMinute": "直近60秒",
+      "coreTotal": "CPU {count} コア",
+      "capacityUsed": "{total} 中 {used} 使用",
       "cpu": "CPU",
       "disk": "ディスク",
       "free": "空き容量 {value}",

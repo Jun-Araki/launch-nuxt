@@ -275,13 +275,15 @@ export const useMetricsStream = (serverId: MaybeRef<string>) => {
 
     console.log("[MetricsStream] Connecting...");
 
-    ws.value = new WebSocket(wsUrl);
+    const socket = new WebSocket(wsUrl);
+    ws.value = socket;
 
     ws.value.onopen = () => {
       console.log("[MetricsStream] WebSocket opened");
     };
 
-    ws.value.onmessage = (event) => {
+    socket.onmessage = (event) => {
+      if (ws.value !== socket) return;
       try {
         const data: MetricsEvent = JSON.parse(event.data);
 
@@ -336,7 +338,8 @@ export const useMetricsStream = (serverId: MaybeRef<string>) => {
       }
     };
 
-    ws.value.onclose = () => {
+    socket.onclose = () => {
+      if (ws.value !== socket) return;
       console.log("[MetricsStream] Disconnected");
       isConnected.value = false;
 
@@ -349,7 +352,8 @@ export const useMetricsStream = (serverId: MaybeRef<string>) => {
       }
     };
 
-    ws.value.onerror = (err) => {
+    socket.onerror = (err) => {
+      if (ws.value !== socket) return;
       console.error("[MetricsStream] WebSocket error:", err);
       error.value = t("shared.webSocket.connectionError");
     };
