@@ -136,7 +136,22 @@ const canAutoDeploy = computed(
       :repository="site.repository?.html_url || site.repository_url"
       :repository-name="site.repository?.full_name"
       :https="https"
-    />
+    >
+      <template v-if="site.zero_downtime_deployment" #status>
+        <span class="rounded-md border px-2 py-0.5 text-xs font-medium">{{
+          t("site.deployBlock.zeroDowntime")
+        }}</span>
+      </template>
+      <template v-if="canAutoDeploy && canEdit" #actions>
+        <SiteAutodeploy
+          class="ms-auto shrink-0 self-start whitespace-nowrap sm:mt-1"
+          :server-id="server.id"
+          :site-id="site.id"
+          :auto-deployment="site.auto_deployment"
+          @updated="emit('auto-deploy-updated', $event)"
+        />
+      </template>
+    </OverviewHeader>
     <SiteLoadBalancedBanner :site="site" />
     <OverviewHistory
       v-if="records.length || failed || !installation"
@@ -161,22 +176,5 @@ const canAutoDeploy = computed(
       @updated="emit('updated')"
     />
     <OverviewDetails v-else-if="runtimeDetails.length" :rows="runtimeDetails" />
-    <section
-      v-if="(canAutoDeploy && canEdit) || site.zero_downtime_deployment"
-      class="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3"
-    >
-      <SiteAutodeploy
-        v-if="canAutoDeploy"
-        :server-id="server.id"
-        :site-id="site.id"
-        :auto-deployment="site.auto_deployment"
-        @updated="emit('auto-deploy-updated', $event)"
-      />
-      <span
-        v-if="site.zero_downtime_deployment"
-        class="text-sm text-muted-foreground"
-        >{{ t("site.deployBlock.zeroDowntime") }}</span
-      >
-    </section>
   </div>
 </template>
