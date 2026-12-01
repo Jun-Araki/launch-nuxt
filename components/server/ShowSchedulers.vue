@@ -15,6 +15,7 @@ interface Props {
 
 const props = defineProps<Props>();
 const { t } = useI18n();
+const { canEdit, canDelete } = useCan();
 const serverId = computed(() => props.server.id);
 
 const schedulers = ref<Cron[]>([]);
@@ -37,6 +38,7 @@ const viewLogs = (cron: Cron) => {
 };
 
 const editScheduler = (cron: Cron) => {
+  if (!canEdit.value) return;
   selectedSchedulerForEdit.value = cron;
   isEditDialogOpen.value = true;
 };
@@ -54,8 +56,23 @@ const fetchData = async () => {
   }
 };
 
+const schedulerLabel = (cron: Cron) => {
+  if (cron.source === "saved_script" || cron.script_id)
+    return cron.script_name || t("server.schedulerForm.savedCopy");
+  if (cron.source === "inline_script" || cron.script_content)
+    return t("server.schedulerForm.scriptContent");
+  return cron.command;
+};
+const schedulerSource = (cron: Cron) =>
+  cron.source ||
+  (cron.script_id
+    ? "saved_script"
+    : cron.script_content
+      ? "inline_script"
+      : "command");
+
 const deleteScheduler = async (cron: Cron) => {
-  if (!confirmationDialog.value) return;
+  if (!canDelete.value || !confirmationDialog.value) return;
 
   const result = await confirmationDialog.value.show({
     title: t("server.schedulers.deleteTitle"),
@@ -64,10 +81,11 @@ const deleteScheduler = async (cron: Cron) => {
     cancelText: t("server.common.cancel"),
     destructive: true,
     helpText: t("server.schedulers.deleteHelp"),
-    inputVerificationText: cron.command,
+    inputVerificationText: schedulerLabel(cron),
   });
 
   if (result.ok) {
+    if (!canDelete.value) return;
     try {
       await $api(`/servers/${serverId.value}/crons/${cron.id}`, {
         method: "DELETE",
@@ -115,7 +133,9 @@ onMounted(fetchData);
             t("server.schedulers.logs")
           }}</DialogTitle>
           <DialogDescription>{{
-            selectedSchedulerForLogs?.command
+            selectedSchedulerForLogs
+              ? schedulerLabel(selectedSchedulerForLogs)
+              : ""
           }}</DialogDescription>
         </DialogHeader>
         <div class="flex flex-col flex-1 min-h-0 pt-2.5">
@@ -134,10 +154,11 @@ onMounted(fetchData);
 
     <!-- Edit Scheduler Dialog -->
     <ServerCreateScheduler
-      v-if="selectedSchedulerForEdit"
+      v-if="canEdit && selectedSchedulerForEdit"
       v-model:open="isEditDialogOpen"
       :server="server"
       :cron="selectedSchedulerForEdit"
+      hide-trigger
       @updated="handleSchedulerUpdated"
     />
 
@@ -151,7 +172,7 @@ onMounted(fetchData);
         </p>
       </div>
       <ServerCreateScheduler
-        v-if="schedulers.length > 0"
+        v-if="canEdit && schedulers.length > 0"
         :server="server"
         @created="fetchData"
       />
@@ -197,11 +218,13 @@ onMounted(fetchData);
             label: t('server.common.edit'),
             icon: 'lucide:pencil',
             onClick: editScheduler,
+            show: () => canEdit,
           },
           {
             label: t('server.common.delete'),
             icon: 'lucide:trash-2',
             onClick: deleteScheduler,
+            show: () => canDelete,
             destructive: true,
           },
         ]"
@@ -209,11 +232,36 @@ onMounted(fetchData);
         empty-icon="lucide:clock"
       >
         <template #empty>
-          <ServerCreateScheduler :server="server" @created="fetchData" />
+          <ServerCreateScheduler
+            v-if="canEdit"
+            :server="server"
+            @created="fetchData"
+          />
         </template>
 
         <template #cell-command="{ row }">
-          <span class="font-mono text-sm">{{ row.command }}</span>
+          <div class="min-w-0 space-y-1">
+            <p
+              class="max-w-md truncate text-sm"
+              :class="{ 'font-mono': schedulerSource(row) === 'command' }"
+              :title="schedulerLabel(row)"
+            >
+              {{ schedulerLabel(row) }}
+            </p>
+            <span
+              class="inline-flex items-center gap-1 text-xs text-muted-foreground"
+            >
+              <Icon
+                :name="
+                  schedulerSource(row) === 'command'
+                    ? 'lucide:terminal'
+                    : 'lucide:file-code'
+                "
+                class="h-3 w-3"
+              />
+              {{ t(`server.schedulerForm.sources.${schedulerSource(row)}`) }}
+            </span>
+          </div>
         </template>
 
         <template #cell-frequency="{ row }">

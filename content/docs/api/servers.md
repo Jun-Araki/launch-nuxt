@@ -119,6 +119,32 @@ POST /v1/servers
 }
 ```
 
+### Provisioning Scripts
+
+Add an optional `provisioning_scripts` array to the create-server body. Each of its maximum 20 entries selects a saved script or contains inline Bash:
+
+```json
+{
+  "provisioning_scripts": [
+    {"script_id": "01ARZ3NDEKTSV4RRFFQ69G5FAX"},
+    {
+      "name": "Prepare app directory",
+      "run_as": "local",
+      "content": "mkdir -p ~/apps"
+    }
+  ]
+}
+```
+
+| Entry field | Type | Description |
+| --- | --- | --- |
+| script_id | string | Accessible saved script ID (ULID); cannot be combined with content |
+| name | string | Optional inline-step label, up to 255 characters |
+| run_as | string | `root` or `local` (server user); defaults to the saved script's setting or root for inline scripts |
+| content | string | Inline Bash, up to 256 KiB; required when script_id is absent |
+
+Scripts are validated and copied before server creation. They run in array order after the standard software and before the server is ready. A failure stops provisioning; a retry on the same host skips completed steps. Script bodies are not included in the server response.
+
 ## Update Server
 ```http
 PUT /v1/servers/{id}

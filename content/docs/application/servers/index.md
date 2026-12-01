@@ -49,7 +49,15 @@ After creation, launchctl will automatically:
 4. Configure firewall rules
 5. Set up monitoring
 
-The provisioning process typically takes 3-5 minutes.
+Provisioning time depends on the server and selected software. Setup scripts can add to this time.
+
+### Setup Scripts
+
+Before creating a server, use **Setup scripts** to select saved scripts or write inline Bash in the shell editor. Add up to 20 steps and use the arrow buttons to set their execution order.
+
+Setup scripts run after the standard software is installed and before the server becomes ready. Choose **root** for system changes or the **server user** for application files. A failure stops provisioning and appears in the provisioning logs.
+
+Launch stores a copy of each selected script when you create the server. Later library edits do not change that setup. Retrying on the same host skips completed steps; a replacement server runs all setup steps again.
 
 ## Live resource updates
 
@@ -94,14 +102,22 @@ HTTPS        443     TCP         Allow
 MySQL        3306    TCP         Block (default)
 ```
 
+### Scripts
+
+Use the global **Scripts** library to create reusable Bash scripts with syntax highlighting. Personal scripts are visible to their owner; shared scripts are available to the current team's members. The script owner can edit or delete the library entry.
+
+The server's **Scripts** tab lets you run a saved script, create one to run, or select **Schedule** to use it in a cron job. Scripts created here are saved in the global library. Manual executions show live output and keep running after the dialog closes; execution history lets you reopen their results.
+
 ### Cron Jobs
 
 Schedule automated tasks:
 
-1. Go to **Server** → **Cron Jobs**
-2. Click **Add Cron Job**
-3. Enter the command and schedule
-4. Save the cron job
+1. Open the server's **Schedulers** tab.
+2. Click **Create Scheduler**.
+3. Choose a command, saved script, or inline Bash script.
+4. Select the Unix user and schedule, then save and confirm.
+
+Saved scripts are copied into the job, so library edits do not change an existing schedule. See [Cron Jobs](/docs/application/servers/cron-jobs) for updating that copy and viewing scheduled output.
 
 Example schedules:
 - `* * * * *` - Every minute

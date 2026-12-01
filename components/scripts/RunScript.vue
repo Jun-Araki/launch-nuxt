@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
+import { isScriptServerReady } from "~/composables/useScripts";
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
@@ -33,14 +34,18 @@ interface Server {
   public_ipv4: string;
   provider: string;
   connected: boolean;
+  status: string;
+  provisioned_at: string;
 }
 
 interface Props {
   script: Script;
+  server?: Server;
 }
 
 const props = defineProps<Props>();
 const { t, locale } = useI18n();
+const { canEdit } = useCan();
 
 const emit = defineEmits<{
   ran: [];
@@ -49,6 +54,14 @@ const emit = defineEmits<{
 const open = defineModel<boolean>("open", { default: false });
 const isLoading = ref(false);
 const isLoadingServers = ref(true);
+const search = ref("");
+const visibleServers = computed(() =>
+  servers.value.filter((server) =>
+    `${server.name} ${server.public_ipv4}`
+      .toLowerCase()
+      .includes(search.value.trim().toLowerCase()),
+  ),
+);
 const servers = ref<Server[]>([]);
 const selectedServers = ref<string[]>([]);
 const runAs = ref<"root" | "local">("root");
@@ -77,9 +90,16 @@ const getProviderLabel = (provider: string) => {
 
 const fetchServers = async () => {
   isLoadingServers.value = true;
+  servers.value = [];
+  if (props.server) {
+    servers.value = isScriptServerReady(props.server) ? [props.server] : [];
+    selectedServers.value = servers.value.map((server) => server.id);
+    isLoadingServers.value = false;
+    return;
+  }
   try {
     const response = await $api<{ data: Server[] }>("/servers");
-    servers.value = response.data.filter((s) => s.connected);
+    servers.value = response.data.filter(isScriptServerReady);
   } catch {
     toast.error(t("operations.scripts.run.loadServersError"));
   } finally {
@@ -88,7 +108,7 @@ const fetchServers = async () => {
 };
 
 const canSubmit = computed(() => {
-  if (isLoading.value) return false;
+  if (isLoading.value || isLoadingServers.value || !canEdit.value) return false;
   if (selectedServers.value.length === 0) return false;
   return true;
 });
@@ -103,10 +123,22 @@ const toggleServer = (serverId: string) => {
 };
 
 const selectAll = () => {
-  if (selectedServers.value.length === servers.value.length) {
-    selectedServers.value = [];
+  if (
+    visibleServers.value.length > 0 &&
+    visibleServers.value.every((server) =>
+      selectedServers.value.includes(server.id),
+    )
+  ) {
+    selectedServers.value = selectedServers.value.filter(
+      (id) => !visibleServers.value.some((server) => server.id === id),
+    );
   } else {
-    selectedServers.value = servers.value.map((s) => s.id);
+    selectedServers.value = [
+      ...new Set([
+        ...selectedServers.value,
+        ...visibleServers.value.map((s) => s.id),
+      ]),
+    ];
   }
 };
 
@@ -117,7 +149,10 @@ const isSelected = (serverId: string) => {
 const allSelected = computed(() => {
   return (
     servers.value.length > 0 &&
-    selectedServers.value.length === servers.value.length
+    visibleServers.value.length > 0 &&
+    visibleServers.value.every((server) =>
+      selectedServers.value.includes(server.id),
+    )
   );
 });
 
@@ -138,6 +173,7 @@ const formatRunButton = (count: number) =>
   );
 
 const onSubmit = async () => {
+  if (!canEdit.value || isLoading.value || isLoadingServers.value) return;
   if (selectedServers.value.length === 0) {
     toast.error(t("operations.scripts.run.selectServerError"));
     return;
@@ -192,6 +228,7 @@ watch(
   (isOpen) => {
     if (isOpen) {
       selectedServers.value = [];
+      search.value = "";
       runAs.value = props.script.run_as || "root";
       fetchServers();
     }
@@ -211,7 +248,7 @@ watch(
   />
 
   <Dialog v-model:open="open">
-    <DialogContent class="sm:max-w-xl">
+    <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
       <DialogHeader>
         <DialogTitle>{{ t("operations.scripts.run.title") }}</DialogTitle>
         <DialogDescription>
@@ -223,9 +260,14 @@ watch(
         <!-- Script preview -->
         <div class="rounded-lg border bg-muted/50 p-3">
           <p class="mb-2 text-sm font-medium">{{ script.name }}</p>
-          <pre
-            class="max-h-32 overflow-auto rounded bg-background p-2 text-xs"
-          ><code>{{ script.content }}</code></pre>
+          <SharedCodeEditor
+            :model-value="script.content"
+            readonly
+            language="shell"
+            :aria-label="t('operations.scripts.create.script')"
+            :fold-gutter="false"
+            class="h-40"
+          />
         </div>
 
         <!-- Run as selection -->
@@ -253,7 +295,7 @@ watch(
           <div class="flex items-center justify-between">
             <Label>{{ t("operations.scripts.run.selectServers") }}</Label>
             <Button
-              v-if="servers.length > 0"
+              v-if="!server && visibleServers.length > 0"
               type="button"
               variant="ghost"
               size="sm"
@@ -267,6 +309,12 @@ watch(
             </Button>
           </div>
 
+          <Input
+            v-if="!server && servers.length > 0"
+            v-model="search"
+            :placeholder="t('operations.scripts.run.searchServers')"
+            :aria-label="t('operations.scripts.run.searchServers')"
+          />
           <div
             v-if="isLoadingServers"
             class="flex items-center justify-center py-8"
@@ -292,37 +340,44 @@ watch(
 
           <div v-else class="max-h-64 space-y-1.5 overflow-auto">
             <div
-              v-for="server in servers"
-              :key="server.id"
+              v-for="target in visibleServers"
+              :key="target.id"
+              role="button"
+              tabindex="0"
               class="flex cursor-pointer items-center gap-2.5 rounded-md border px-2.5 py-2 transition-colors hover:bg-muted/50"
-              :class="{ 'border-primary bg-primary/5': isSelected(server.id) }"
-              @click="toggleServer(server.id)"
+              :class="{ 'border-primary bg-primary/5': isSelected(target.id) }"
+              @keydown.enter.prevent="toggleServer(target.id)"
+              @keydown.space.prevent="toggleServer(target.id)"
+              @click="toggleServer(target.id)"
             >
               <Checkbox
-                :model-value="isSelected(server.id)"
+                :model-value="isSelected(target.id)"
                 :aria-label="
                   t('operations.scripts.run.selectServerAria', {
-                    name: server.name,
+                    name: target.name,
                   })
                 "
                 @click.stop
-                @update:model-value="toggleServer(server.id)"
+                @update:model-value="toggleServer(target.id)"
               />
               <div class="flex flex-1 items-center justify-between">
                 <div>
-                  <p class="text-sm font-medium">{{ server.name }}</p>
+                  <p class="text-sm font-medium">{{ target.name }}</p>
                   <p class="text-xs text-muted-foreground">
-                    {{ server.public_ipv4 }}
+                    {{ target.public_ipv4 }}
                   </p>
                 </div>
                 <Badge variant="outline" class="text-xs">
-                  {{ getProviderLabel(server.provider) }}
+                  {{ getProviderLabel(target.provider) }}
                 </Badge>
               </div>
             </div>
           </div>
         </div>
 
+        <p class="text-xs text-muted-foreground">
+          {{ t("operations.scripts.monitor.backgroundHint") }}
+        </p>
         <p
           v-if="selectedServers.length > 0"
           class="text-sm text-muted-foreground"

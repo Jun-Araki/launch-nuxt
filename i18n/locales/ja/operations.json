@@ -155,7 +155,10 @@
           "finished": "完了",
           "failed": "失敗",
           "complete": "完了"
-        }
+        },
+        "retry": "再試行",
+        "team": "チームのスクリプト",
+        "personal": "個人のスクリプト"
       },
       "create": {
         "button": "スクリプトを作成",
@@ -203,7 +206,17 @@
         "deleteConfirmationTitle": "スクリプトを削除",
         "deleteDescription": "「{name}」を削除してもよろしいですか？この操作は元に戻せません。",
         "deleted": "スクリプトを削除しました",
-        "deleteError": "スクリプトを削除できませんでした"
+        "deleteError": "スクリプトを削除できませんでした",
+        "description": "再利用できる Bash スクリプトを保存し、サーバーでの実行、初期設定、定期実行に利用できます。",
+        "manualTitle": "必要なときに実行",
+        "manualHint": "接続済みのサーバーを選び、実行結果を確認できます。",
+        "provisionTitle": "初期設定で利用",
+        "provisionHint": "サーバー作成時にスクリプトを選択し、プロビジョニング後に追加ソフトウェアをインストールします。",
+        "scheduleTitle": "スケジュール実行",
+        "scheduleHint": "サーバーの Cron ジョブで、保存済みスクリプトを選択するか直接記述できます。",
+        "search": "スクリプトを検索…",
+        "noMatches": "一致するスクリプトがありません",
+        "searchHint": "別のスクリプト名で検索してください。"
       },
       "run": {
         "title": "スクリプトを実行",
@@ -213,7 +226,7 @@
         "selectServerAria": "{name}を選択",
         "selectAll": "すべて選択",
         "deselectAll": "すべて選択解除",
-        "noServers": "接続済みのサーバーがありません",
+        "noServers": "接続済みでプロビジョニングが完了したサーバーがありません",
         "selectedOne": "{count}台のサーバーを選択中",
         "selectedMany": "{count}台のサーバーを選択中",
         "runOnOne": "{count}台のサーバーで実行",
@@ -223,7 +236,8 @@
         "startedOne": "スクリプト「{name}」を{count}台のサーバーで開始しました",
         "startedMany": "スクリプト「{name}」を{count}台のサーバーで開始しました",
         "runError": "スクリプトを実行できませんでした",
-        "customProvider": "カスタム"
+        "customProvider": "カスタム",
+        "searchServers": "名前または IP でサーバーを検索…"
       },
       "history": {
         "title": "{name} - 履歴",
@@ -240,7 +254,18 @@
         "loadError": "実行状態を読み込めませんでした",
         "exitCode": "終了コード：{code}",
         "copied": "クリップボードにコピーしました",
-        "copyError": "コピーできませんでした"
+        "copyError": "コピーできませんでした",
+        "backgroundHint": "この画面を閉じてもスクリプトはバックグラウンドで実行されます。出力は履歴で確認できます。",
+        "retrying": "接続が中断されました。保存済みの実行状況を再取得しています…"
+      },
+      "server": {
+        "title": "スクリプト",
+        "description": "{name} でスクリプトを実行するか、Cron ジョブとして定期実行できます。",
+        "libraryHint": "新しいスクリプトはライブラリに保存され、他のサーバーでも再利用できます。作成後に実行の確認画面が開きます。",
+        "openLibrary": "スクリプトライブラリを開く",
+        "disconnected": "スクリプトの実行や定期実行には、サーバーがプロビジョニング済みで稼働中かつ接続済みである必要があります。",
+        "empty": "スクリプトを作成するか、ライブラリに追加してください。",
+        "schedule": "定期実行"
       }
     }
   }

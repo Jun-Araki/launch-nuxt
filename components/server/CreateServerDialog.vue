@@ -26,6 +26,10 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { Checkbox } from "~/components/ui/checkbox";
 import { useStableMetadataLabels } from "~/composables/useStableMetadataLabels";
+import {
+  validProvisioningScripts,
+  type ProvisioningScript,
+} from "~/utils/provisioningScripts";
 import type { SSHKey, ConnectedServerProvider } from "~/types";
 import {
   serverService,
@@ -82,6 +86,7 @@ const selectedSshKeys = ref<string[]>([]);
 const ip = ref("");
 const port = ref("22");
 const installAgent = ref(true);
+const provisioningScripts = ref<ProvisioningScript[]>([]);
 
 const { t } = useI18n();
 const { getServerTypeLabel } = useStableMetadataLabels();
@@ -115,6 +120,7 @@ const canSubmit = computed(() => {
   if (isLoading.value) return false;
   if (!canCreateServer.value) return false;
   if (name.value.trim().length === 0) return false;
+  if (!validProvisioningScripts(provisioningScripts.value)) return false;
   return true;
 });
 
@@ -132,6 +138,7 @@ const resetForm = () => {
   ip.value = "";
   port.value = "22";
   installAgent.value = true;
+  provisioningScripts.value = [];
   errors.value = {};
 };
 
@@ -261,7 +268,11 @@ const onSubmit = async () => {
 
   isLoading.value = true;
   try {
-    const response = await serverService.create(data);
+    if (!validProvisioningScripts(provisioningScripts.value)) return;
+    const response = await serverService.create({
+      ...data,
+      provisioning_scripts: provisioningScripts.value,
+    });
     toast.success(t("server.create.creationStarted"));
     isOpen.value = false;
     // Trigger server list refresh
@@ -567,6 +578,11 @@ watch(isOpen, (open) => {
             </p>
           </div>
         </div>
+
+        <ServerProvisioningScripts
+          v-model="provisioningScripts"
+          :disabled="isLoading"
+        />
 
         <DialogFooter class="mt-4 sm:justify-between">
           <Button

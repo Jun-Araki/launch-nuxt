@@ -1,7 +1,5 @@
-/**
- * Composable for managing dedicated WebSocket connections for script execution output.
- * Each execution gets its own WebSocket connection (similar to logs/terminal).
- */
+/** Observe worker executions. Closing a connection never stops the script. */
+import { getCurrentInstance, onUnmounted, readonly, ref } from "vue";
 
 interface ExecutionState {
   id: number;
@@ -15,16 +13,20 @@ interface ExecutionState {
 
 export const useScriptExecution = () => {
   const config = useRuntimeConfig();
-  const { t } = useI18n();
   const { token } = useAuth();
   const { getCurrentTeamId } = useApi();
   const { getEffectiveLocale } = useLocalePreference();
-
   const executions = ref<Map<number, ExecutionState>>(new Map());
 
-  /**
-   * Connect to a script execution WebSocket
-   */
+  const disconnectExecution = (executionId: number) => {
+    const state = executions.value.get(executionId);
+    if (state?.ws) {
+      state.ws.onmessage = null;
+      state.ws.close();
+      state.ws = null;
+    }
+  };
+
   const connectExecution = (
     executionId: number,
     serverId: string,
@@ -32,7 +34,7 @@ export const useScriptExecution = () => {
     onOutput?: (output: string) => void,
     onStatusChange?: (status: string, exitCode?: number) => void,
   ) => {
-    // Initialize execution state
+    disconnectExecution(executionId);
     const state: ExecutionState = {
       id: executionId,
       serverId,
@@ -42,106 +44,71 @@ export const useScriptExecution = () => {
       output: "",
       ws: null,
     };
-
-    const wsBase = config.public.wsBase as string;
-    const teamId = getCurrentTeamId();
     const params = new URLSearchParams({
       executionId: String(executionId),
       token: token.value || "",
       locale: getEffectiveLocale(),
     });
+    const teamId = getCurrentTeamId();
     if (teamId) params.set("team_id", teamId);
-    const wsUrl = `${wsBase}/scripts/execute?${params.toString()}`;
-
-    const ws = new WebSocket(wsUrl);
-
-    ws.onopen = () => {
-      console.log(`[ScriptExecution] Connected: ${executionId}`);
+    const ws = new WebSocket(
+      `${config.public.wsBase}/scripts/execute?${params}`,
+    );
+    const publishOutput = (chunk: string) => {
+      state.output += chunk;
+      executions.value.set(executionId, { ...state });
+      // Send the full connection transcript: the observer replays on connect.
+      onOutput?.(state.output);
     };
-
     ws.onmessage = (event) => {
+      let msg: Record<string, unknown> | null = null;
       try {
-        const msg = JSON.parse(event.data);
-
-        if (msg.type === "started") {
-          state.status = "running";
-          executions.value.set(executionId, { ...state });
-          onStatusChange?.("running");
-        } else if (msg.type === "completed") {
-          state.status = msg.status as "finished" | "failed";
-          state.exitCode = msg.exit_code;
-          executions.value.set(executionId, { ...state });
-          onStatusChange?.(msg.status, msg.exit_code);
-        } else if (msg.type === "error") {
-          console.error(`[ScriptExecution] Error: ${msg.message}`);
-          state.status = "failed";
-          state.output += `\n${t("shared.webSocket.errorPrefix")}: ${msg.message || t("shared.webSocket.unknownError")}`;
-          executions.value.set(executionId, { ...state });
-          onStatusChange?.("failed");
-        }
+        msg = JSON.parse(event.data);
       } catch {
-        // Raw text = script output (stdout/stderr)
-        state.output += event.data;
-        executions.value.set(executionId, { ...state });
-        onOutput?.(event.data);
+        /* Legacy raw output. */
       }
+      if (msg?.type === "output" && typeof msg.output === "string") {
+        publishOutput(msg.output);
+      } else if (msg?.type === "started" || msg?.type === "pending") {
+        state.status = msg.type === "started" ? "running" : "pending";
+        executions.value.set(executionId, { ...state });
+        onStatusChange?.(state.status);
+      } else if (
+        msg?.type === "completed" &&
+        (msg.status === "finished" || msg.status === "failed")
+      ) {
+        state.status = msg.status;
+        state.exitCode =
+          typeof msg.exit_code === "number" ? msg.exit_code : null;
+        executions.value.set(executionId, { ...state });
+        onStatusChange?.(state.status, state.exitCode ?? undefined);
+      } else if (msg?.type !== "error") {
+        // Valid JSON printed by a script is output too, not a control message.
+        publishOutput(String(event.data));
+      }
+      // Observer errors do not mean the job failed; REST polling recovers it.
     };
-
     ws.onclose = () => {
-      console.log(`[ScriptExecution] Disconnected: ${executionId}`);
       state.ws = null;
     };
-
-    ws.onerror = (err) => {
-      console.error(`[ScriptExecution] Error for ${executionId}:`, err);
+    ws.onerror = () => {
+      /* The monitor keeps polling persisted execution state. */
     };
-
     state.ws = ws;
     executions.value.set(executionId, state);
-
     return state;
   };
 
-  /**
-   * Disconnect a specific execution WebSocket
-   */
-  const disconnectExecution = (executionId: number) => {
-    const state = executions.value.get(executionId);
-    if (state?.ws) {
-      state.ws.close();
-      state.ws = null;
-    }
-  };
-
-  /**
-   * Disconnect all execution WebSockets
-   */
   const disconnectAll = () => {
-    for (const [id] of executions.value) {
-      disconnectExecution(id);
-    }
+    for (const [id] of executions.value) disconnectExecution(id);
     executions.value.clear();
   };
-
-  /**
-   * Get execution state by ID
-   */
-  const getExecution = (executionId: number) => {
-    return executions.value.get(executionId);
-  };
-
-  // Cleanup on unmount
-  if (getCurrentInstance()) {
-    onUnmounted(() => {
-      disconnectAll();
-    });
-  }
-
+  if (getCurrentInstance()) onUnmounted(disconnectAll);
   return {
     executions: readonly(executions),
     connectExecution,
     disconnectExecution,
     disconnectAll,
-    getExecution,
+    getExecution: (id: number) => executions.value.get(id),
   };
 };

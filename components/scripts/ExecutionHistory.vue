@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { parseAnsi } from "~/utils/ansi";
 import { toast } from "vue-sonner";
 import { Button } from "~/components/ui/button";
 import {
@@ -32,6 +33,7 @@ interface Script {
 
 interface Props {
   script: Script;
+  serverId?: string;
 }
 
 const props = defineProps<Props>();
@@ -42,18 +44,39 @@ const executions = ref<Execution[]>([]);
 const isLoading = ref(true);
 const selectedExecution = ref<Execution | null>(null);
 const showOutput = ref(false);
+let pollTimer: ReturnType<typeof setTimeout> | undefined;
+let generation = 0;
 
-const fetchExecutions = async () => {
-  isLoading.value = true;
+const fetchExecutions = async (currentGeneration = generation) => {
   try {
     const response = await $api<{ data: Execution[] }>(
       `/scripts/${props.script.id}/executions`,
     );
-    executions.value = response.data;
+    if (!open.value || currentGeneration !== generation) return;
+    executions.value = response.data.filter(
+      (execution) => !props.serverId || execution.server_id === props.serverId,
+    );
+    if (selectedExecution.value) {
+      selectedExecution.value =
+        executions.value.find(
+          (execution) => execution.id === selectedExecution.value?.id,
+        ) || selectedExecution.value;
+    }
   } catch {
-    toast.error(t("operations.scripts.history.loadError"));
+    if (currentGeneration === generation)
+      toast.error(t("operations.scripts.history.loadError"));
   } finally {
-    isLoading.value = false;
+    if (currentGeneration === generation && open.value) {
+      isLoading.value = false;
+      if (
+        executions.value.some(
+          (execution) =>
+            execution.status === "pending" || execution.status === "running",
+        )
+      ) {
+        pollTimer = setTimeout(() => fetchExecutions(currentGeneration), 3000);
+      }
+    }
   }
 };
 
@@ -89,60 +112,6 @@ const viewOutput = (execution: Execution) => {
   showOutput.value = true;
 };
 
-// Parse ANSI codes for colored output
-const parseAnsi = (text: string) => {
-  const ansiColors: Record<string, string> = {
-    "30": "color: #000",
-    "31": "color: #e74c3c",
-    "32": "color: #2ecc71",
-    "33": "color: #f39c12",
-    "34": "color: #3498db",
-    "35": "color: #9b59b6",
-    "36": "color: #1abc9c",
-    "37": "color: #ecf0f1",
-    "90": "color: #7f8c8d",
-    "91": "color: #e74c3c",
-    "92": "color: #2ecc71",
-    "93": "color: #f1c40f",
-    "94": "color: #3498db",
-    "95": "color: #9b59b6",
-    "96": "color: #1abc9c",
-    "97": "color: #fff",
-  };
-
-  const parts: { text: string; style: string }[] = [];
-  let currentStyle = "";
-  let lastIndex = 0;
-  const ansiRegex = /\x1b\[([0-9;]*)m/g;
-  let match;
-
-  while ((match = ansiRegex.exec(text)) !== null) {
-    if (match.index > lastIndex) {
-      parts.push({
-        text: text.slice(lastIndex, match.index),
-        style: currentStyle,
-      });
-    }
-    const codes = match[1].split(";");
-    for (const code of codes) {
-      if (code === "0" || code === "") {
-        currentStyle = "";
-      } else if (code === "1") {
-        currentStyle += "font-weight: bold;";
-      } else if (ansiColors[code]) {
-        currentStyle += ansiColors[code] + ";";
-      }
-    }
-    lastIndex = match.index + match[0].length;
-  }
-
-  if (lastIndex < text.length) {
-    parts.push({ text: text.slice(lastIndex), style: currentStyle });
-  }
-
-  return parts;
-};
-
 const handleCopy = async () => {
   if (!selectedExecution.value) return;
   try {
@@ -160,7 +129,10 @@ const handleCopy = async () => {
 watch(
   open,
   (isOpen) => {
+    generation++;
+    clearTimeout(pollTimer);
     if (isOpen) {
+      isLoading.value = true;
       fetchExecutions();
     } else {
       showOutput.value = false;
@@ -169,6 +141,10 @@ watch(
   },
   { immediate: true },
 );
+onUnmounted(() => {
+  generation++;
+  clearTimeout(pollTimer);
+});
 </script>
 
 <template>
@@ -218,7 +194,10 @@ watch(
                 {{ selectedExecution.server_name }}
               </span>
               <span
-                v-if="selectedExecution.exit_code !== null"
+                v-if="
+                  selectedExecution.exit_code !== null &&
+                  selectedExecution.exit_code !== undefined
+                "
                 class="text-xs text-muted-foreground"
               >
                 {{
@@ -274,13 +253,18 @@ watch(
                 <div>
                   <p class="text-sm font-medium">{{ execution.server_name }}</p>
                   <p class="text-xs text-muted-foreground">
-                    <SharedDateTooltip :date="execution.started_at" />
+                    <SharedDateTooltip
+                      :date="execution.started_at || execution.created_at"
+                    />
                   </p>
                 </div>
               </div>
               <div class="flex items-center gap-2">
                 <span
-                  v-if="execution.exit_code !== null"
+                  v-if="
+                    execution.exit_code !== null &&
+                    execution.exit_code !== undefined
+                  "
                   class="text-xs text-muted-foreground"
                 >
                   {{

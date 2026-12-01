@@ -535,6 +535,10 @@ export interface NotificationChannel {
 }
 
 export interface Cron extends InstallationStatus {
+  source?: "command" | "saved_script" | "inline_script";
+  script_id?: string | null;
+  script_name?: string | null;
+  script_content?: string | null;
   id: string;
   server_id: string;
   user: string;

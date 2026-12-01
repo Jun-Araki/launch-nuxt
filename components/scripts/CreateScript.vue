@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { SavedScript } from "~/composables/useScripts";
 import { toast } from "vue-sonner";
 import * as z from "zod";
 import { Button } from "~/components/ui/button";
@@ -32,16 +33,18 @@ interface Script {
 
 interface Props {
   script?: Script;
+  hideTrigger?: boolean;
 }
 
 const props = defineProps<Props>();
 
 const emit = defineEmits<{
-  created: [];
+  created: [script: SavedScript];
   updated: [];
 }>();
 
 const { locale, t } = useI18n();
+const { canEdit } = useCan();
 
 const open = defineModel<boolean>("open", { default: false });
 const isLoading = ref(false);
@@ -60,7 +63,7 @@ const teamId = computed(
 const name = ref(props.script?.name || "");
 const runAs = ref<"root" | "local">(props.script?.run_as || "root");
 const content = ref(props.script?.content || "");
-const shareWithTeam = ref(props.script?.team_id !== null);
+const shareWithTeam = ref(!!props.script?.team_id);
 
 const schema = computed(() =>
   z.object({
@@ -76,7 +79,7 @@ const schema = computed(() =>
 );
 
 const canSubmit = computed(() => {
-  if (isLoading.value) return false;
+  if (isLoading.value || !canEdit.value) return false;
   if (name.value.trim().length === 0) return false;
   if (content.value.trim().length === 0) return false;
   return true;
@@ -86,7 +89,7 @@ const resetForm = () => {
   name.value = props.script?.name || "";
   runAs.value = props.script?.run_as || "root";
   content.value = props.script?.content || "";
-  shareWithTeam.value = props.script?.team_id !== null;
+  shareWithTeam.value = !!props.script?.team_id;
   errors.value = {};
   hasClientValidationErrors.value = false;
 };
@@ -121,6 +124,7 @@ const insertVariable = (variable: string) => {
 };
 
 const onSubmit = async () => {
+  if (!canEdit.value || isLoading.value) return;
   const data = validate();
   if (!data) return;
 
@@ -129,7 +133,7 @@ const onSubmit = async () => {
     const isEdit = !!props.script;
     const url = isEdit ? `/scripts/${props.script!.id}` : "/scripts";
 
-    await $api(url, {
+    const response = await $api<{ data: SavedScript }>(url, {
       method: isEdit ? "PUT" : "POST",
       body: {
         name: data.name,
@@ -149,7 +153,7 @@ const onSubmit = async () => {
     if (isEdit) {
       emit("updated");
     } else {
-      emit("created");
+      emit("created", response.data);
     }
   } catch (error: unknown) {
     const err = error as {
@@ -223,7 +227,7 @@ const variablesInfo = [
 
 <template>
   <Dialog v-model:open="open">
-    <DialogTrigger as-child>
+    <DialogTrigger v-if="!hideTrigger && canEdit" as-child>
       <Button
         class="px-2.5 sm:px-4"
         :aria-label="t('operations.scripts.create.buttonAria')"
@@ -234,7 +238,7 @@ const variablesInfo = [
         }}</span>
       </Button>
     </DialogTrigger>
-    <DialogContent class="sm:max-w-2xl">
+    <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
       <DialogHeader>
         <DialogTitle>
           {{
@@ -253,7 +257,7 @@ const variablesInfo = [
       </DialogHeader>
 
       <form class="grid w-full gap-4" @submit.prevent="onSubmit">
-        <div class="grid grid-cols-2 gap-4">
+        <div class="grid gap-4 sm:grid-cols-2">
           <div class="space-y-2">
             <Label for="name">{{ t("operations.scripts.create.name") }}</Label>
             <Input
@@ -296,10 +300,12 @@ const variablesInfo = [
           <SharedCodeEditor
             ref="codeEditorRef"
             v-model="content"
-            placeholder="#!/bin/bash&#10;&#10;apt update && apt upgrade -y"
+            language="shell"
+            :aria-label="t('operations.scripts.create.script')"
+            placeholder="#!/bin/bash&#10;&#10;set -euo pipefail&#10;&#10;# Add your commands here"
             :line-numbers="true"
             :fold-gutter="false"
-            class="h-[240px]"
+            class="h-[300px]"
           />
           <p v-if="errors.content" class="text-sm text-destructive">
             {{ errors.content }}
@@ -340,7 +346,7 @@ const variablesInfo = [
               {{ t("operations.scripts.create.shareWithTeamDescription") }}
             </p>
           </div>
-          <Switch v-model="shareWithTeam" />
+          <Switch v-model="shareWithTeam" :disabled="!teamId" />
         </div>
 
         <DialogFooter class="mt-4">

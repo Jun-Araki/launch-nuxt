@@ -1669,12 +1669,6 @@ const onDnsCreated = () => {
   dnsRefreshKey.value++;
 };
 
-// Scripts refresh trigger
-const scriptsRefreshKey = useState("scriptsRefreshKey", () => 0);
-const onScriptCreated = () => {
-  scriptsRefreshKey.value++;
-};
-
 // Sites refresh trigger (when a site is created from navbar)
 const sitesRefreshKey = useState("sitesRefreshKey", () => 0);
 const onSiteCreated = () => {
@@ -2160,10 +2154,6 @@ const navigateTo = (path: string) => {
             v-if="route.path === '/dns'"
             :providers="[]"
             @created="onDnsCreated"
-          />
-          <ScriptsCreateScript
-            v-if="route.path === '/scripts'"
-            @created="onScriptCreated"
           />
         </div>
       </div>

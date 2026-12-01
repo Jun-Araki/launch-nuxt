@@ -35,6 +35,7 @@ export interface CreateServerOptions {
 }
 
 export interface CreateServerData {
+  provisioning_scripts?: import("~/utils/provisioningScripts").ProvisioningScript[];
   name: string;
   service_provider: string;
   server_provider_id?: string;
@@ -138,6 +139,7 @@ export const serverService = {
       ip: data.ip,
       port: data.port ? parseInt(data.port, 10) : undefined,
       install_agent: data.install_agent,
+      provisioning_scripts: data.provisioning_scripts,
     });
   },
 
