@@ -1834,10 +1834,14 @@ const navigateTo = (path: string) => {
     class="z-40 w-full shrink-0 border-b border-divider bg-background/70 backdrop-blur-lg"
   >
     <div class="flex h-16 items-center justify-between px-4 lg:px-8">
-      <div class="flex min-w-0 items-center gap-3 sm:gap-5">
-        <NuxtLink to="/dashboard" class="shrink-0 text-xl font-bold"
-          >launchctl</NuxtLink
+      <div class="flex min-w-0 items-center gap-1">
+        <NuxtLink
+          to="/dashboard"
+          aria-label="launchctl dashboard"
+          class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
+          <SharedLaunchctlMark class="h-8 w-8" />
+        </NuxtLink>
         <ClientOnly><SharedOrganisationSwitcher /></ClientOnly>
       </div>
 

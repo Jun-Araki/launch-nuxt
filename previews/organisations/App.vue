@@ -6,8 +6,14 @@ const { open } = useSettingsSheet();
 <template>
   <nav class="border-b border-border bg-background">
     <div class="flex h-16 items-center justify-between px-4 lg:px-8">
-      <div class="flex min-w-0 items-center gap-3 sm:gap-5">
-        <a href="#" class="shrink-0 text-xl font-bold">launchctl</a>
+      <div class="flex min-w-0 items-center gap-1">
+        <a
+          href="#"
+          aria-label="launchctl dashboard"
+          class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <SharedLaunchctlMark class="h-8 w-8" />
+        </a>
         <SharedOrganisationSwitcher />
       </div>
       <SharedOrganisationAvatar :name="user.name" />
