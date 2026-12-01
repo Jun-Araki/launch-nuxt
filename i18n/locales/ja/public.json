@@ -20,10 +20,10 @@
         "afternoon": "こんにちは",
         "evening": "こんばんは"
       },
-      "teamRequired": "チームを設定",
-      "teamRequiredDescription": "チームを作成するか、アカウントメニューから既存のチームを選択してください。",
+      "teamRequired": "組織を設定",
+      "teamRequiredDescription": "組織を作成するか、組織メニューから既存の組織を選択してください。",
       "subscriptionRequired": "サブスクリプションが必要です",
-      "subscriptionDescription": "サーバーを追加・管理するには、チームのプランを選択してください。",
+      "subscriptionDescription": "サーバーを追加・管理するには、組織のプランを選択してください。",
       "viewPlans": "プランを見る",
       "contactSupport": "サポートに問い合わせる",
       "subscriptionIncludes": "サブスクリプションに含まれる機能：",
@@ -31,7 +31,7 @@
         "servers": "無制限のサーバーをデプロイ・管理",
         "deployments": "Gitからの自動デプロイ",
         "platform": "SSL証明書、データベース、バックアップ",
-        "teams": "チーム共同作業機能"
+        "teams": "組織共同作業機能"
       },
       "noServers": "サーバーはまだありません",
       "noServersDescription": "最初のサーバーを追加して始めましょう",
@@ -160,7 +160,7 @@
         "tenSitesPerServer": "サーバー1台につきサイト10件",
         "twentySitesPerServer": "サーバー1台につきサイト20件",
         "fiveDeployments": "デプロイ履歴を5件保持",
-        "oneTeamMember": "チームメンバー1名",
+        "oneTeamMember": "組織メンバー1名",
         "databaseBackups": "データベースバックアップ",
         "metricsMonitoring": "メトリクスと監視"
       }
@@ -349,7 +349,7 @@
       "heading": "リリースに必要なすべてを",
       "description": "所有するサーバーの構築、実行、監視、保護を、ひとつの落ち着いたワークフローで操作できる統合運用コンソールです。",
       "andMore": "その他の機能",
-      "alsoIncluded": "cron · デーモン · サーバーメトリクス · ファイアウォール · SSHキー · 環境変数とシークレット · ボリューム · 通知 · チームとロール · ファイルマネージャー",
+      "alsoIncluded": "cron · デーモン · サーバーメトリクス · ファイアウォール · SSHキー · 環境変数とシークレット · ボリューム · 通知 · 組織とロール · ファイルマネージャー",
       "features": {
         "appServers": {
           "title": "Laravel・PHPアプリサーバー",
@@ -428,7 +428,7 @@
         "freeSsl": "無料SSL",
         "gitIntegration": "Git連携",
         "multiTenant": "マルチテナント",
-        "teamCollaboration": "チーム共同作業",
+        "teamCollaboration": "組織共同作業",
         "whiteLabel": "ホワイトラベル",
         "clientAccess": "クライアントアクセス",
         "auditLogs": "監査ログ",
@@ -731,19 +731,19 @@
           }
         },
         "teamCollaboration": {
-          "title": "チーム共同作業",
+          "title": "組織共同作業",
           "items": {
             "management": {
-              "name": "チーム管理",
-              "description": "ロールベースの権限でチームメンバーを招待"
+              "name": "組織管理",
+              "description": "ロールベースの権限で組織メンバーを招待"
             },
             "activityLog": {
               "name": "アクティビティログ",
-              "description": "チームメンバーが行ったすべての操作を追跡"
+              "description": "組織メンバーが行ったすべての操作を追跡"
             },
             "multiTeam": {
-              "name": "複数チーム対応",
-              "description": "複数のチームにまたがるプロジェクトを整理"
+              "name": "複数組織対応",
+              "description": "複数の組織にまたがるプロジェクトを整理"
             }
           }
         }

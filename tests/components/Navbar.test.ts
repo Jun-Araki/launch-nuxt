@@ -127,8 +127,8 @@ const mountNavbar = () => {
         ServerAddSite: true,
         ServerDockerCreateProject: true,
         SharedLogsSheet: true,
-        SharedTeamSwitcher: {
-          name: "SharedTeamSwitcher",
+        SharedOrganisationSwitcher: {
+          name: "SharedOrganisationSwitcher",
           emits: ["create-team"],
           template: '<div data-test="team-switcher" />',
         },
@@ -263,24 +263,11 @@ describe("Navbar", () => {
     },
   );
 
-  it("uses the shared team switcher", async () => {
+  it("places the organisation switcher beside the brand", async () => {
     const wrapper = mountNavbar();
     await flushPromises();
     await vi.runAllTimersAsync();
     expect(wrapper.find('[data-test="team-switcher"]').exists()).toBe(true);
-  });
-
-  it("keeps the New Team dialog open when the account menu closes", async () => {
-    const wrapper = mountNavbar();
-    const menu = wrapper.findComponent({ name: "DropdownMenuRoot" });
-    const switcher = wrapper.findComponent({ name: "SharedTeamSwitcher" });
-    const dialog = wrapper.findComponent({ name: "SettingsCreateTeam" });
-    switcher.vm.$emit("create-team");
-    await nextTick();
-    expect(dialog.attributes("open")).toBe("true");
-    menu.vm.$emit("update:open", false);
-    await nextTick();
-    expect(dialog.attributes("open")).toBe("true");
   });
 
   it("renders Automatic, English, and Japanese locale choices", async () => {

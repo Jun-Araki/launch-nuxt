@@ -10,6 +10,7 @@ import { ScrollArea } from "~/components/ui/scroll-area";
 
 const { isOpen, activeTab } = useSettingsSheet();
 const { t } = useI18n();
+const { user } = useAuth();
 
 const tabsContainer = ref<HTMLElement | null>(null);
 const contentContainer = ref<HTMLElement | null>(null);
@@ -105,7 +106,7 @@ watch(isOpen, (open) => {
               value="teams"
               class="mt-0 focus-visible:outline-none focus-visible:ring-0"
             >
-              <SettingsTeamsTab />
+              <SettingsTeamsTab :key="String(user?.current_team_id)" />
             </TabsContent>
 
             <TabsContent
@@ -140,7 +141,7 @@ watch(isOpen, (open) => {
               value="billing"
               class="mt-0 focus-visible:outline-none focus-visible:ring-0"
             >
-              <SettingsBillingTab />
+              <SettingsBillingTab :key="String(user?.current_team_id)" />
             </TabsContent>
 
             <TabsContent

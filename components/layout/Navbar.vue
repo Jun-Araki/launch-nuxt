@@ -1799,14 +1799,9 @@ const handleLocalePreferenceChange = (value: unknown): Promise<void> => {
 };
 
 const isOpen = ref(false);
-const createTeamOpen = ref(false);
 const accountMenuTrigger = ref<InstanceType<typeof DropdownMenuTrigger> | null>(
   null,
 );
-
-watch(createTeamOpen, (open) => {
-  if (!open) requestAnimationFrame(() => accountMenuTrigger.value?.$el.focus());
-});
 
 const openSettings = () => {
   isOpen.value = false;
@@ -1839,9 +1834,17 @@ const navigateTo = (path: string) => {
     class="z-40 w-full shrink-0 border-b border-divider bg-background/70 backdrop-blur-lg"
   >
     <div class="flex h-16 items-center justify-between px-4 lg:px-8">
-      <NuxtLink to="/dashboard" class="flex items-center gap-2">
-        <span class="text-xl font-bold">launchctl</span>
-      </NuxtLink>
+      <div class="flex min-w-0 items-center gap-3 sm:gap-5">
+        <NuxtLink to="/dashboard" class="shrink-0 text-xl font-bold"
+          >launchctl</NuxtLink
+        >
+        <span
+          class="text-2xl font-light text-muted-foreground/40"
+          aria-hidden="true"
+          >/</span
+        >
+        <ClientOnly><SharedOrganisationSwitcher /></ClientOnly>
+      </div>
 
       <!-- Subscription Banner -->
       <div
@@ -1885,19 +1888,12 @@ const navigateTo = (path: string) => {
               </button>
             </DropdownMenuTrigger>
 
-            <DropdownMenuContent
-              align="end"
-              class="w-52 p-1"
-              @close-auto-focus="createTeamOpen && $event.preventDefault()"
-            >
+            <DropdownMenuContent align="end" class="w-52 p-1">
               <!-- User Info -->
               <div class="px-2 py-1.5">
                 <p class="text-sm font-medium">{{ user?.name }}</p>
                 <p class="text-xs text-muted-foreground">{{ user?.email }}</p>
               </div>
-              <DropdownMenuSeparator class="my-1" />
-
-              <SharedTeamSwitcher @create-team="createTeamOpen = true" />
               <DropdownMenuSeparator class="my-1" />
 
               <!-- Menu Items -->
@@ -2015,8 +2011,6 @@ const navigateTo = (path: string) => {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-
-          <SettingsCreateTeam v-model:open="createTeamOpen" />
 
           <template #fallback>
             <div

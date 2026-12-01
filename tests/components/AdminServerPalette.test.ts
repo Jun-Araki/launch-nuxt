@@ -93,7 +93,7 @@ describe("admin server search palette integration", () => {
       paletteOpen.value = true;
       await flushPromises();
       const dialog = wrapper.get('[role="dialog"]');
-      expect(dialog.text()).toContain("All teams");
+      expect(dialog.text()).toContain("All organisations");
       expect(dialog.get('[role="option"]').text()).toContain("Production");
       const input = dialog.get('input[aria-label="Search servers"]');
       await input.setValue("198.51.100.7");

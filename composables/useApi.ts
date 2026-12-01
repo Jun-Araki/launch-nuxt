@@ -8,7 +8,8 @@ const TEAM_ID_KEY = "current_team_id";
 
 let isRefreshing = false;
 let refreshPromise: Promise<string | null> | null = null;
-let refreshSession: { token: string; userId: User["id"] | undefined } | null = null;
+let refreshSession: { token: string; userId: User["id"] | undefined } | null =
+  null;
 
 let isRedirectingToLogin = false;
 
@@ -140,10 +141,12 @@ export const useApi = () => {
     const refreshUser = useState<User | null>("auth_user", () => null);
     const refreshUserId = refreshUser.value?.id;
     if (
-      isRefreshing && refreshPromise &&
+      isRefreshing &&
+      refreshPromise &&
       refreshSession?.token === refreshToken &&
       refreshSession.userId === refreshUserId
-    ) return refreshPromise;
+    )
+      return refreshPromise;
     const session = { token: refreshToken, userId: refreshUserId };
     const isSameSession = () =>
       getRefreshToken() === refreshToken &&
@@ -207,7 +210,8 @@ export const useApi = () => {
         (!refreshToken && token !== getAccessToken()) ||
         teamId !== getCurrentTeamId() ||
         requestUserId !== activeUser.value?.id
-      ) throw new DOMException("Account context changed", "AbortError");
+      )
+        throw new DOMException("Account context changed", "AbortError");
     };
 
     const fetchOptions = {
@@ -218,7 +222,9 @@ export const useApi = () => {
       signal: options.signal,
       headers: {
         Accept: "application/json",
-        "Content-Type": "application/json",
+        ...(options.body instanceof FormData
+          ? {}
+          : { "Content-Type": "application/json" }),
         "Accept-Language": getEffectiveLocale(),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(teamId ? { "X-Team-ID": teamId } : {}),

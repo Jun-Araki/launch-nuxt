@@ -40,9 +40,53 @@ describe("team invitation form", () => {
     vi.stubGlobal("ref", ref);
     vi.stubGlobal("watch", watch);
     vi.stubGlobal("useI18n", createI18nStub);
+    vi.stubGlobal("useAuth", () => ({
+      user: ref({ id: "owner", current_team_id: "team" }),
+    }));
+    vi.stubGlobal("useCan", () => ({ canManageTeam: ref(true) }));
+    vi.stubGlobal("useApi", () => ({
+      getRefreshToken: () => "session",
+      getAccessToken: () => "access",
+    }));
   });
 
   afterEach(() => vi.unstubAllGlobals());
+
+  it("clears the cancelled recipient, privileged role and validation errors before reopening", async () => {
+    const wrapper = mountInvite();
+    await wrapper.get('input[type="email"]').setValue("invalid-address");
+    const role = wrapper.findComponent({ name: "Select" });
+    role.vm.$emit("update:modelValue", "admin");
+    await wrapper.get("form").trigger("submit");
+    expect(wrapper.text()).toContain("valid email");
+    expect(mocks.api).not.toHaveBeenCalled();
+
+    const cancel = wrapper
+      .findAll("button")
+      .find((button) => button.text() === "Cancel")!;
+    await cancel.trigger("click");
+    expect(wrapper.emitted("update:open")).toEqual([[false]]);
+    await wrapper.setProps({ open: false });
+    await wrapper.setProps({ open: true });
+
+    expect(
+      (wrapper.get('input[type="email"]').element as HTMLInputElement).value,
+    ).toBe("");
+    expect(role.props("modelValue")).toBe("member");
+    expect(wrapper.text()).not.toContain("valid email");
+
+    mocks.api.mockResolvedValueOnce({});
+    await wrapper
+      .get('input[type="email"]')
+      .setValue("new-invitee@example.com");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(mocks.api).toHaveBeenCalledWith("/teams/team/invitations", {
+      method: "POST",
+      body: { email: "new-invitee@example.com", role: "member" },
+    });
+    wrapper.unmount();
+  });
 
   it("reports delivery failure and refreshes the saved invitation for resend", async () => {
     mocks.api.mockRejectedValueOnce({
@@ -58,7 +102,7 @@ describe("team invitation form", () => {
       body: { email: "invitee@example.com", role: "member" },
     });
     expect(mocks.error).toHaveBeenCalledWith(
-      expect.stringContaining("Use Resend"),
+      expect.stringContaining("email could not be sent"),
     );
     expect(mocks.success).not.toHaveBeenCalled();
     expect(wrapper.emitted("update:open")).toEqual([[false]]);

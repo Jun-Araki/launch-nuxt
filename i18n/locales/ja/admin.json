@@ -65,7 +65,7 @@
     },
     "serversList": {
       "pageTitle": "管理 — サーバー",
-      "description": "すべてのチームのサーバーです。サーバーを選択すると詳細と所有者を確認できます。"
+      "description": "すべての組織のサーバーです。サーバーを選択すると詳細と所有者を確認できます。"
     },
     "overview": {
       "pageTitle": "管理 — 概要",
@@ -81,7 +81,7 @@
       "revenueTrend": "収益の推移",
       "noRevenue": "収益データはまだありません。",
       "recentPayments": "最近の支払い",
-      "team": "チーム",
+      "team": "組織",
       "amount": "金額",
       "date": "日付",
       "noPayments": "支払いはまだありません。"
@@ -232,14 +232,14 @@
       "supportSessionReason": "スタッフサポートセッション",
       "spectateFailed": "代理操作セッションを開始できませんでした",
       "tabs": {
-        "teams": "チーム",
+        "teams": "組織",
         "subscriptions": "サブスクリプション",
         "servers": "サーバー",
         "sites": "サイト"
       },
-      "personalTeam": "個人用チーム",
-      "team": "チーム",
-      "noTeams": "このユーザーが所有するチームはありません。",
+      "personalTeam": "個人用組織",
+      "team": "組織",
+      "noTeams": "このユーザーが所有する組織はありません。",
       "trialEnds": "トライアル終了日",
       "ends": "終了日",
       "renews": "更新日",
@@ -248,14 +248,14 @@
       "onServer": "{server} 上",
       "noSites": "このユーザーにサイトはありません。",
       "staffAccess": "スタッフ権限",
-      "staffAccessDescription": "管理画面へのアクセス権限です。チームの権限は別に管理されます。",
+      "staffAccessDescription": "管理画面へのアクセス権限です。組織の権限は別に管理されます。",
       "selfRoleGuard": "自分自身のスタッフ権限は変更できません。",
       "regularUser": "一般ユーザー",
       "saveRole": "権限を保存",
       "changeRoleTitle": "スタッフ権限を変更しますか？",
       "changeRoleDescription": "{email} を「{role}」に変更しますか？",
-      "grantStaffWarning": "選択したロールのプラットフォーム全体に対するスタッフ権限を付与します。チームの権限は変更されません。",
-      "removeStaffWarning": "管理画面へのアクセス権限を解除します。チームの権限は保持されます。",
+      "grantStaffWarning": "選択したロールのプラットフォーム全体に対するスタッフ権限を付与します。組織の権限は変更されません。",
+      "removeStaffWarning": "管理画面へのアクセス権限を解除します。組織の権限は保持されます。",
       "roleUpdated": "スタッフ権限を更新しました",
       "roleUpdateFailed": "スタッフ権限を更新できませんでした",
       "demoteBeforeDelete": "このユーザーを削除するには、先にスタッフ権限を一般ユーザーに変更してください。",
