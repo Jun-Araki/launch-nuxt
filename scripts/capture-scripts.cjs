@@ -113,7 +113,7 @@ async function main() {
         report.blockedMutations.push(`${method} ${url.pathname}`);
         return route.abort('blockedbyclient');
       }
-      const response = session.responseFor(url.pathname);
+      const response = session.responseFor(url.pathname, method, undefined, url.searchParams);
       const isAPI = url.pathname.startsWith('/mock-api/') || (['fetch', 'xhr'].includes(request.resourceType()) && response !== undefined) || (['127.0.0.1', 'localhost'].includes(url.hostname) && url.port === '8080');
       if (isAPI) {
         if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': appOrigin, 'access-control-allow-headers': '*' } });
@@ -155,7 +155,11 @@ async function main() {
     await page.getByRole('dialog').getByText('Exit code: 0', { exact: true }).waitFor();
     await capture('05-completed-execution.png', false);
     await page.keyboard.press('Escape');
+    await page.route('**/mock-api/scripts/install-tools/executions?*summary=true*', route => route.fulfill({ status: 422, contentType: 'application/json', body: '{"success":false}' }), { times: 1 });
     await firstScript.getByRole('button', { name: 'History', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Try again' }).waitFor();
+    await capture('16-history-retry.png', false);
+    await page.getByRole('dialog').getByRole('button', { name: 'Try again' }).click();
     await page.getByRole('dialog').getByText('Exit: 100', { exact: true }).waitFor();
     await capture('06-execution-history.png', false);
     await page.getByRole('dialog').getByText(fixtures.server.name, { exact: true }).first().click();

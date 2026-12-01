@@ -52,7 +52,7 @@ function createSession() {
       if (!activeExecution) throw new Error('Start the sample execution first');
       activeExecution = { ...activeExecution, status: 'finished', exit_code: 0, output: completedOutput, finished_at: timestamp };
     },
-    responseFor(pathname, method = 'GET', body = undefined) {
+    responseFor(pathname, method = 'GET', body = undefined, params = new URLSearchParams()) {
       const key = pathname.replace(/^\/mock-api(?=\/)/, '').replace(/\/$/, '');
       if (method === 'POST' && key === '/scripts/install-tools/execute') {
         if (body?.server_ids?.length !== 1 || body.server_ids[0] !== server.id || body.run_as !== 'root') {
@@ -63,9 +63,15 @@ function createSession() {
       }
       if (method !== 'GET' && method !== 'HEAD') return undefined;
       if (key === '/scripts/install-tools/executions') {
-        return { success: true, data: activeExecution ? [{ ...activeExecution }, ...history] : history };
+        let data = activeExecution ? [activeExecution, ...history] : history;
+        if (params.has('batch_id')) data = data.filter(row => row.batch_id === params.get('batch_id'));
+        if (params.has('server_id')) data = data.filter(row => row.server_id === params.get('server_id'));
+        if (params.get('summary') === 'true') data = data.map(({ output, ...row }) => row);
+        return { success: true, data };
       }
       if (key === '/script-executions/101') return { success: true, data: activeExecution || execution };
+      const previous = history.find(row => key === '/script-executions/' + row.id);
+      if (previous) return { success: true, data: previous };
       return responseFor(pathname);
     },
   };

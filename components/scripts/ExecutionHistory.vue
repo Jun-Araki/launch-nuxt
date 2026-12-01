@@ -43,33 +43,39 @@ const { t } = useI18n();
 const executions = ref<Execution[]>([]);
 const isLoading = ref(true);
 const selectedExecution = ref<Execution | null>(null);
-const showOutput = ref(false);
+const selectedId = ref<number | null>(null);
+const loadFailed = ref(false);
 let pollTimer: ReturnType<typeof setTimeout> | undefined;
 let generation = 0;
 
 const fetchExecutions = async (currentGeneration = generation) => {
+  const id = selectedId.value;
   try {
-    const response = await $api<{ data: Execution[] }>(
-      `/scripts/${props.script.id}/executions`,
-    );
-    if (!open.value || currentGeneration !== generation) return;
-    executions.value = response.data.filter(
-      (execution) => !props.serverId || execution.server_id === props.serverId,
-    );
-    if (selectedExecution.value) {
-      selectedExecution.value =
-        executions.value.find(
-          (execution) => execution.id === selectedExecution.value?.id,
-        ) || selectedExecution.value;
+    const current = () => open.value && currentGeneration === generation;
+    if (id !== null) {
+      const response = await $api<{ data: Execution }>(
+        `/script-executions/${id}`,
+      );
+      if (current()) selectedExecution.value = response.data;
+    } else {
+      const response = await $api<{ data: Execution[] }>(
+        `/scripts/${props.script.id}/executions`,
+        { params: { summary: true, server_id: props.serverId } },
+      );
+      if (current()) executions.value = response.data;
     }
+    if (current()) loadFailed.value = false;
   } catch {
-    if (currentGeneration === generation)
-      toast.error(t("operations.scripts.history.loadError"));
+    if (currentGeneration === generation) loadFailed.value = true;
   } finally {
     if (currentGeneration === generation && open.value) {
       isLoading.value = false;
+      const visible = selectedExecution.value
+        ? [selectedExecution.value]
+        : executions.value;
       if (
-        executions.value.some(
+        !loadFailed.value &&
+        visible.some(
           (execution) =>
             execution.status === "pending" || execution.status === "running",
         )
@@ -107,11 +113,6 @@ const getStatusBadge = (status: string) => {
   }
 };
 
-const viewOutput = (execution: Execution) => {
-  selectedExecution.value = execution;
-  showOutput.value = true;
-};
-
 const handleCopy = async () => {
   if (!selectedExecution.value) return;
   try {
@@ -127,16 +128,18 @@ const handleCopy = async () => {
 };
 
 watch(
-  open,
-  (isOpen) => {
+  [open, selectedId, () => props.script.id, () => props.serverId],
+  ([isOpen]) => {
     generation++;
     clearTimeout(pollTimer);
+    selectedExecution.value = null;
+    loadFailed.value = false;
     if (isOpen) {
       isLoading.value = true;
-      fetchExecutions();
+      void fetchExecutions();
     } else {
-      showOutput.value = false;
-      selectedExecution.value = null;
+      selectedId.value = null;
+      executions.value = [];
     }
   },
   { immediate: true },
@@ -156,11 +159,11 @@ onUnmounted(() => {
       <SheetHeader class="flex-shrink-0 pb-4">
         <div class="flex items-center justify-between">
           <SheetTitle>
-            <template v-if="showOutput && selectedExecution">
+            <template v-if="selectedId !== null">
               <button
                 class="mr-2 inline-flex items-center text-muted-foreground hover:text-foreground"
                 :aria-label="t('operations.scripts.history.backToHistoryAria')"
-                @click="showOutput = false"
+                @click="selectedId = null"
               >
                 <Icon name="lucide:arrow-left" class="h-4 w-4" />
               </button>
@@ -180,8 +183,27 @@ onUnmounted(() => {
         />
       </div>
 
+      <div
+        v-else-if="loadFailed"
+        role="status"
+        class="flex flex-1 flex-col items-center justify-center gap-3"
+      >
+        <p class="text-sm text-muted-foreground">
+          {{ t("operations.scripts.history.loadError") }}
+        </p>
+        <Button
+          variant="outline"
+          size="sm"
+          @click="
+            isLoading = true;
+            fetchExecutions();
+          "
+          >{{ t("operations.scripts.common.retry") }}</Button
+        >
+      </div>
+
       <!-- Output view -->
-      <template v-else-if="showOutput && selectedExecution">
+      <template v-else-if="selectedExecution">
         <div class="flex min-h-0 flex-1 flex-col gap-2">
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-2">
@@ -240,11 +262,12 @@ onUnmounted(() => {
 
         <ScrollArea v-else class="flex-1">
           <div class="space-y-2">
-            <div
+            <button
+              type="button"
               v-for="execution in executions"
               :key="execution.id"
-              class="flex cursor-pointer items-center justify-between rounded-lg border p-3 transition-colors hover:bg-muted/50"
-              @click="viewOutput(execution)"
+              class="flex w-full cursor-pointer items-center justify-between text-left rounded-lg border p-3 transition-colors hover:bg-muted/50"
+              @click="selectedId = execution.id"
             >
               <div class="flex items-center gap-3">
                 <Badge :variant="getStatusBadge(execution.status).variant">
@@ -278,7 +301,7 @@ onUnmounted(() => {
                   class="h-4 w-4 text-muted-foreground"
                 />
               </div>
-            </div>
+            </button>
           </div>
         </ScrollArea>
       </template>
