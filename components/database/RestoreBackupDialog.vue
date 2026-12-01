@@ -24,9 +24,8 @@ import {
 // source database, but the same-server-same-engine constraint allows
 // "restore prod snapshot into staging" with a single dropdown choice.
 //
-// This is a destructive action: the target database's contents are
-// REPLACED with whatever the snapshot contained. The dialog leans on a
-// red warning + explicit "Restore" button label to communicate that.
+// Show engine database names separately from resource labels: a backup
+// override can name a different database inside the same container.
 
 interface Props {
   // The database the restore originated from. Used as the default
@@ -43,8 +42,7 @@ const open = defineModel<boolean>("open", { default: false });
 const { t } = useI18n();
 const { effectiveLocale } = useLocalePreference();
 
-// All same-engine candidates on the same server — populated lazily
-// the first time the dialog opens.
+// Same-engine candidates on the same server, refreshed for each confirmation.
 const candidates = ref<DockerDatabase[]>([]);
 const loadingCandidates = ref(false);
 // Selected target ID. Defaults to the source DB (today's restore
@@ -53,39 +51,48 @@ const loadingCandidates = ref(false);
 const selectedTargetId = ref<string>("");
 const restoring = ref(false);
 
-// Reset every time the dialog re-opens so a stale selection from a
-// previous open doesn't carry over.
-watch(open, async (isOpen) => {
-  if (!isOpen) return;
-  selectedTargetId.value = props.sourceDatabase.id;
-  if (candidates.value.length === 0) {
-    await loadCandidates();
-  }
-});
-
-const loadCandidates = async () => {
-  loadingCandidates.value = true;
-  try {
-    const res = await dockerService.databases.listForServer(
-      props.sourceDatabase.server_id,
-    );
-    // Filter to same-engine only — backend would reject cross-engine
-    // restores anyway, but hiding them client-side gives a cleaner
-    // dropdown UX. The source DB itself always stays in the list
-    // (it's the default target).
-    candidates.value = (res.data ?? []).filter(
-      (d) => d.engine === props.sourceDatabase.engine,
-    );
-  } catch (err: unknown) {
-    const e = err as { data?: { message?: string } };
-    toast.error(e.data?.message || t("workload.database.restore.loadFailed"));
-    // Fall back to just the source so the user can still restore in-
-    // place even if the listing fails.
-    candidates.value = [props.sourceDatabase];
-  } finally {
-    loadingCandidates.value = false;
-  }
-};
+// Refresh names whenever the dialog opens; discard responses for a previous
+// resource so confirmation always describes the current restore destination.
+watch(
+  () => [
+    open.value,
+    props.sourceDatabase.id,
+    props.sourceDatabase.server_id,
+    props.sourceDatabase.team_id,
+  ],
+  async ([isOpen], _previous, onCleanup) => {
+    let current = true;
+    onCleanup(() => {
+      current = false;
+    });
+    if (!isOpen) return;
+    selectedTargetId.value = props.sourceDatabase.id;
+    candidates.value = [];
+    loadingCandidates.value = true;
+    try {
+      const res = await dockerService.databases.listForServer(
+        props.sourceDatabase.server_id,
+      );
+      if (!current) return;
+      candidates.value = (res.data ?? []).filter(
+        (d) =>
+          d.engine === props.sourceDatabase.engine &&
+          d.server_id === props.sourceDatabase.server_id &&
+          d.team_id === props.sourceDatabase.team_id,
+      );
+    } catch (err: unknown) {
+      if (!current) return;
+      const e = err as { data?: { message?: string } };
+      toast.error(e.data?.message || t("workload.database.restore.loadFailed"));
+      // Fall back to just the source so the user can still restore in-
+      // place even if the listing fails.
+      candidates.value = [props.sourceDatabase];
+    } finally {
+      if (current) loadingCandidates.value = false;
+    }
+  },
+  { immediate: true },
+);
 
 // Show "Backup taken X ago" so the user has time context without
 // needing to read the raw timestamp.
@@ -115,13 +122,60 @@ const selectedTarget = computed(
   () => candidates.value.find((d) => d.id === selectedTargetId.value) || null,
 );
 
+const isRedis = computed(() => props.sourceDatabase.engine === "redis");
+const recordedSource = computed(() => props.run?.source_database);
+const targetDatabaseName = computed(() => selectedTarget.value?.database_name);
+const sourceDatabaseLabel = computed(() => {
+  if (isRedis.value) return t("workload.database.restore.fullInstance");
+  if (recordedSource.value === "" && props.sourceDatabase.engine === "mongo") {
+    return t("workload.database.restore.fullInstance");
+  }
+  return recordedSource.value || t("workload.database.restore.unknownSource");
+});
+const targetDatabaseLabel = computed(() =>
+  isRedis.value
+    ? t("workload.database.restore.fullInstance")
+    : targetDatabaseName.value || t("workload.database.restore.unknownTarget"),
+);
+const changesNamespace = computed(
+  () =>
+    !isRedis.value &&
+    !!recordedSource.value &&
+    !!targetDatabaseName.value &&
+    recordedSource.value !== targetDatabaseName.value,
+);
+const unsupportedMongoSnapshot = computed(
+  () => props.sourceDatabase.engine === "mongo" && !recordedSource.value,
+);
+const restoreBlockedReason = computed(() => {
+  if (unsupportedMongoSnapshot.value)
+    return t("workload.database.restore.mongoRecoveryRequired");
+  if (!isRedis.value && selectedTarget.value && !targetDatabaseName.value) {
+    return t("workload.database.restore.targetNameUnavailable");
+  }
+  return "";
+});
+const canRestore = computed(
+  () =>
+    !!props.run &&
+    !!selectedTarget.value &&
+    !loadingCandidates.value &&
+    !restoring.value &&
+    !restoreBlockedReason.value,
+);
+
 const handleRestore = async () => {
+  if (restoring.value || loadingCandidates.value) return;
   if (!props.run) {
     toast.error(t("workload.database.restore.noRun"));
     return;
   }
-  if (!selectedTargetId.value) {
+  if (!selectedTarget.value) {
     toast.error(t("workload.database.restore.selectTarget"));
+    return;
+  }
+  if (restoreBlockedReason.value) {
+    toast.error(restoreBlockedReason.value);
     return;
   }
   restoring.value = true;
@@ -205,12 +259,14 @@ const handleRestore = async () => {
         </Label>
         <Select
           :model-value="selectedTargetId"
+          :disabled="restoring || loadingCandidates"
           @update:model-value="(v) => (selectedTargetId = String(v))"
         >
           <SelectTrigger id="restore-target" class="h-9 text-sm">
             <SelectValue
               :placeholder="t('workload.database.restore.selectTarget')"
-            />
+              >{{ selectedTarget?.name }}</SelectValue
+            >
           </SelectTrigger>
           <SelectContent>
             <SelectItem v-for="d in candidates" :key="d.id" :value="d.id">
@@ -242,6 +298,46 @@ const handleRestore = async () => {
         </p>
       </div>
 
+      <dl class="grid grid-cols-2 gap-3 rounded-md border p-3 text-xs">
+        <div class="min-w-0">
+          <dt class="mb-1 text-muted-foreground">
+            {{ t("workload.database.restore.snapshotDatabase") }}
+          </dt>
+          <dd
+            class="break-all font-mono"
+            data-testid="restore-source-namespace"
+          >
+            {{ sourceDatabaseLabel }}
+          </dd>
+        </div>
+        <div class="min-w-0">
+          <dt class="mb-1 text-muted-foreground">
+            {{ t("workload.database.restore.targetDatabase") }}
+          </dt>
+          <dd
+            class="break-all font-mono"
+            data-testid="restore-target-namespace"
+          >
+            {{ targetDatabaseLabel }}
+          </dd>
+        </div>
+      </dl>
+
+      <div
+        v-if="restoreBlockedReason"
+        role="alert"
+        class="space-y-2 rounded-md border border-rose-500/30 bg-rose-500/5 p-3 text-xs text-rose-700 dark:text-rose-400"
+      >
+        <p>{{ restoreBlockedReason }}</p>
+        <NuxtLink
+          v-if="unsupportedMongoSnapshot"
+          to="/docs/application/backups#manual-mongodb-recovery"
+          class="inline-block underline underline-offset-2"
+        >
+          {{ t("workload.database.restore.manualRecoveryGuide") }}
+        </NuxtLink>
+      </div>
+
       <!--
         Inline warning. Always-on (red) so the user can't miss that
         this is destructive. The text adapts to whether they're
@@ -250,6 +346,7 @@ const handleRestore = async () => {
         bit of confirmation for the prod → staging workflow.
       -->
       <div
+        v-else
         class="rounded-md border border-rose-500/30 bg-rose-500/5 p-3 text-xs text-rose-700 dark:text-rose-400"
       >
         <p class="flex items-start gap-2">
@@ -258,7 +355,18 @@ const handleRestore = async () => {
             class="mt-0.5 h-3.5 w-3.5 shrink-0"
           />
           <span>
-            <template v-if="isCrossDatabase">
+            <template v-if="changesNamespace">
+              {{
+                t("workload.database.restore.namespaceWarning", {
+                  source: recordedSource,
+                  target: targetDatabaseName,
+                })
+              }}
+              <span v-if="!isCrossDatabase" class="mt-1 block font-medium">
+                {{ t("workload.database.restore.sameContainerMapping") }}
+              </span>
+            </template>
+            <template v-else-if="isCrossDatabase">
               {{
                 t("workload.database.restore.crossWarning", {
                   target: selectedTarget?.name,
@@ -290,7 +398,7 @@ const handleRestore = async () => {
         <Button
           size="sm"
           variant="destructive"
-          :disabled="restoring || !run || !selectedTargetId"
+          :disabled="!canRestore"
           @click="handleRestore"
         >
           <Icon

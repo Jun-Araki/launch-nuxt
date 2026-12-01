@@ -655,8 +655,12 @@
         "description": "Restore this snapshot into the selected database. Target data can be overwritten or deleted. Back up the target first.",
         "engineOnly": "Only {engine} databases on this server are listed. The source database is selected by default.",
         "failed": "Restore failed",
+        "fullInstance": "Entire instance",
         "intoTarget": "Restore into target",
         "loadFailed": "Failed to load candidate databases",
+        "manualRecoveryGuide": "Manual MongoDB recovery guide",
+        "mongoRecoveryRequired": "This MongoDB snapshot has an unknown source database or includes the full instance. It cannot be restored here. Follow the manual recovery guide to inspect and recover the archive safely.",
+        "namespaceWarning": "The snapshot database {source} will be restored into {target}. Matching target data can be overwritten or deleted. A failed restore may leave partial changes.",
         "noCandidates": "No databases with the same engine exist on this server",
         "noRun": "No backup run selected",
         "restore": "Restore",
@@ -664,12 +668,18 @@
         "restored": "Database restored from snapshot",
         "restoredInto": "Snapshot restored into {name}",
         "sameWarning": "Restoring into {name} can overwrite or delete current data. A failed restore may leave partial changes.",
+        "sameContainerMapping": "These are different database names inside the same container.",
         "selectTarget": "Select a target database",
         "snapshot": "Snapshot",
+        "snapshotDatabase": "Database in snapshot",
         "source": "source",
         "targetFallback": "target",
+        "targetDatabase": "Destination database",
+        "targetNameUnavailable": "The destination database name is unavailable. Reload the database before restoring; its display name cannot identify where the data will be written.",
         "title": "Restore Backup",
-        "unknownTime": "an unknown time ago"
+        "unknownTime": "an unknown time ago",
+        "unknownSource": "Not recorded",
+        "unknownTarget": "Unavailable"
       }
     },
     "copy": {

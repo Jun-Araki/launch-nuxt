@@ -808,6 +808,8 @@ export interface DockerDatabase {
   server_id: string;
   project_id: string;
   name: string;
+  /** Actual engine database name, available without revealing credentials. */
+  database_name?: string | null;
   engine: DockerDatabaseEngine;
   engine_version: string;
   image_tag?: string | null;
@@ -877,9 +879,8 @@ export interface DockerDatabaseBackup {
    * Set when the user manually created extra databases on the engine
    * (e.g. `CREATE DATABASE analytics;` on the same Postgres
    * container) and wants this backup to point at one of those.
-   * Only Postgres / MySQL / MariaDB consult this field meaningfully —
-   * Mongo dumps everything via `--archive` and Redis dumps the whole
-   * RDB regardless.
+   * SQL and MongoDB backups use this namespace. Redis dumps the whole
+   * instance regardless.
    */
   database_name?: string | null;
   /** Bucket sub-folder where this database's dumps land. */
@@ -897,6 +898,8 @@ export interface DockerDatabaseBackup {
 export interface DockerDatabaseBackupRun {
   id: string;
   backup_id: string;
+  /** Recorded dump namespace; null/absent is legacy unknown, empty is full-instance. */
+  source_database?: string | null;
   status: string;
   started_at?: string | null;
   finished_at?: string | null;
