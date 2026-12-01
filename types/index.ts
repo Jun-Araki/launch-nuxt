@@ -597,6 +597,7 @@ export interface LogInfo {
 }
 
 export interface FirewallRule {
+  is_managed?: boolean;
   update_url: string;
   id: string;
   server_id: string;

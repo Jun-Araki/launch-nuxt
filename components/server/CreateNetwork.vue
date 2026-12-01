@@ -18,6 +18,7 @@ import type { FirewallRule } from "~/types";
 interface Props {
   serverId: string;
   firewallRule?: FirewallRule | null;
+  managedSshPort?: string;
 }
 
 const props = defineProps<Props>();
@@ -47,8 +48,8 @@ const fromIpv4 = ref("");
 
 const isEditMode = computed(() => !!props.firewallRule);
 
-const isSSHRule = computed(() => {
-  if (!props.firewallRule) return false;
+const editsServerSSHPort = computed(() => {
+  if (!props.firewallRule || props.managedSshPort) return false;
   return (
     props.firewallRule.name.toLowerCase() === "ssh" ||
     props.firewallRule.port === "22"
@@ -134,7 +135,7 @@ const onSubmit = async () => {
     ? t("server.networkRule.updateConfirm")
     : t("server.networkRule.createConfirm");
 
-  if (isEditMode.value && isSSHRule.value && hasPortChanged.value) {
+  if (isEditMode.value && editsServerSSHPort.value && hasPortChanged.value) {
     description = t("server.networkRule.sshPortConfirm", {
       oldPort: props.firewallRule!.port,
       newPort: port.value.trim(),
@@ -150,7 +151,8 @@ const onSubmit = async () => {
       ? t("server.common.update")
       : t("server.common.create"),
     cancelText: t("server.common.cancel"),
-    destructive: isEditMode.value && isSSHRule.value && hasPortChanged.value,
+    destructive:
+      isEditMode.value && editsServerSSHPort.value && hasPortChanged.value,
   });
 
   if (!result.ok) return;
@@ -172,7 +174,7 @@ const onSubmit = async () => {
         );
 
         // Update server SSH port if this is the SSH rule and port changed
-        if (isSSHRule.value && hasPortChanged.value) {
+        if (editsServerSSHPort.value && hasPortChanged.value) {
           await updateServerSSHPort(data.port);
         }
       } else {
@@ -247,7 +249,7 @@ defineExpose({
 
       <!-- SSH port warning -->
       <div
-        v-if="isEditMode && isSSHRule && hasPortChanged"
+        v-if="isEditMode && editsServerSSHPort && hasPortChanged"
         class="rounded-md border border-amber-500/50 bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
       >
         <div class="flex items-start gap-2">

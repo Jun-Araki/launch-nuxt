@@ -11,6 +11,9 @@ const { t } = useI18n();
 
 const firewallRules = ref<FirewallRule[]>([]);
 const isLoading = ref(true);
+const managedSSHPort = computed(
+  () => firewallRules.value.find((rule) => rule.is_managed)?.port,
+);
 const editingRule = ref<FirewallRule | null>(null);
 const editDialogRef = ref<{ open: () => void } | null>(null);
 const confirmationDialog = ref<InstanceType<
@@ -31,7 +34,9 @@ const fetchData = async () => {
 };
 
 const isSSHRule = (rule: FirewallRule) => {
-  return rule.name.toLowerCase() === "ssh" || rule.port === "22";
+  return managedSSHPort.value
+    ? rule.port === managedSSHPort.value
+    : rule.name.toLowerCase() === "ssh" || rule.port === "22";
 };
 
 const editRule = (rule: FirewallRule) => {
@@ -85,6 +90,7 @@ onMounted(fetchData);
       ref="editDialogRef"
       :server-id="serverId"
       :firewall-rule="editingRule"
+      :managed-ssh-port="managedSSHPort"
       @updated="onRuleUpdated"
     >
       <span class="hidden" />
@@ -130,11 +136,13 @@ onMounted(fetchData);
             label: t('server.common.edit'),
             icon: 'lucide:pencil',
             onClick: editRule,
+            show: (rule) => !rule.is_managed,
           },
           {
             label: t('server.common.delete'),
             icon: 'lucide:trash-2',
             onClick: deleteRule,
+            show: (rule) => !rule.is_managed,
             destructive: true,
           },
         ]"

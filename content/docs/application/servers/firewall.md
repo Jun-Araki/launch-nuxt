@@ -10,9 +10,11 @@ When a server is provisioned, launchctl configures these default rules:
 
 | Port | Protocol | Action | Description |
 |------|----------|--------|-------------|
-| 22 | TCP | Allow | SSH access |
+| Configured SSH port (default 22) | TCP | Allow | Launchctl management IPs |
 | 80 | TCP | Allow | HTTP traffic |
 | 443 | TCP | Allow | HTTPS traffic |
+
+Each **SSH · Launchctl management** row lists an address or network used by Launchctl. The dashboard terminal and `lctl servers ssh` connect through these addresses. To connect directly with SSH or SFTP, add an **Allow** rule for your server’s SSH port and enter your public IP or VPN network in **From IP**. Servers enrolled under the previous defaults keep their existing rules.
 
 ## Adding a Firewall Rule
 1. Navigate to **Server** → **Firewall**
