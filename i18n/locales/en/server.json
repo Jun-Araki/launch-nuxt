@@ -147,6 +147,7 @@
       }
     },
     "network": {
+      "readOnly": "Read-only",
       "title": "Network / Firewall",
       "description": "Manage firewall rules for this server",
       "loadFailed": "Failed to load firewall rules",

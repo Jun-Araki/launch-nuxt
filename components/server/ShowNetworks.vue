@@ -33,6 +33,11 @@ const fetchData = async () => {
   }
 };
 
+const ruleRowClass = (rule: FirewallRule) =>
+  rule.is_managed
+    ? "bg-sky-50 hover:bg-sky-50 dark:bg-sky-950/40 dark:hover:bg-sky-950/40"
+    : undefined;
+
 const isSSHRule = (rule: FirewallRule) => {
   return managedSSHPort.value
     ? rule.port === managedSSHPort.value
@@ -120,15 +125,15 @@ onMounted(fetchData);
     <template v-else>
       <SharedDataTable
         :data="firewallRules"
+        :row-class="ruleRowClass"
         :columns="[
-          { key: 'name', label: t('server.common.name'), width: '25%' },
-          { key: 'port', label: t('server.network.port'), width: '20%' },
+          { key: 'name', label: t('server.common.name'), width: '36%' },
+          { key: 'port', label: t('server.network.port'), width: '12%' },
           { key: 'action', label: t('server.common.action'), width: '20%' },
           {
             key: 'from_ipv4',
             label: t('server.network.fromIp'),
             width: '25%',
-            hideOnMobile: true,
           },
         ]"
         :actions="[
@@ -149,6 +154,32 @@ onMounted(fetchData);
         :empty-title="t('server.network.empty')"
         empty-icon="lucide:network"
       >
+        <template #cell-name="{ row }">
+          <div
+            class="flex flex-wrap items-center justify-end gap-x-2 gap-y-1 md:justify-start"
+          >
+            <span class="font-medium">{{ row.name }}</span>
+            <span
+              v-if="row.is_managed"
+              class="inline-flex items-center gap-1 whitespace-nowrap rounded border border-sky-200 px-1.5 py-0.5 text-xs font-medium text-sky-800 dark:border-sky-800 dark:text-sky-200"
+            >
+              <Icon
+                name="lucide:lock-keyhole"
+                class="size-3"
+                aria-hidden="true"
+              />
+              {{ t("server.network.readOnly") }}
+            </span>
+          </div>
+        </template>
+        <template #cell-port="{ row }">
+          <span class="font-mono text-sm">{{ row.port }}</span>
+        </template>
+        <template #cell-from_ipv4="{ row }">
+          <span class="break-all font-mono text-sm">{{
+            row.from_ipv4 || "—"
+          }}</span>
+        </template>
         <template #cell-action="{ value }">
           {{
             value === "allow"

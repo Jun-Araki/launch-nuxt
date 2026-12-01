@@ -43,6 +43,7 @@ interface Props {
   data: T[];
   columns: Column<T>[];
   actions?: Action<T>[];
+  rowClass?: (item: T) => string | undefined;
   actionsLabel?: string;
   emptyIcon?: string;
   emptyTitle?: string;
@@ -187,7 +188,8 @@ const mobileClass = computed(() => {
             <TableRow
               v-for="(item, index) in data"
               :key="index"
-              class="border-b transition-colors duration-150 last:border-b-0 hover:bg-muted/20"
+              class="border-b transition-colors duration-150 last:border-b-0"
+              :class="rowClass?.(item) || 'hover:bg-muted/20'"
             >
               <TableCell
                 v-for="column in columns"
@@ -301,7 +303,8 @@ const mobileClass = computed(() => {
         <div
           v-for="(item, index) in data"
           :key="index"
-          class="space-y-2 rounded-lg border bg-card p-3 transition-all duration-200 hover:border-primary/20"
+          class="space-y-2 rounded-lg border p-3 transition-all duration-200 hover:border-primary/20"
+          :class="rowClass?.(item) || 'bg-card'"
         >
           <div class="space-y-1.5">
             <div
@@ -331,7 +334,10 @@ const mobileClass = computed(() => {
             </div>
           </div>
           <div
-            v-if="actions.length > 0 || $slots.actions"
+            v-if="
+              $slots.actions ||
+              actions.some((action) => !action.show || action.show(item))
+            "
             class="flex items-center gap-2 border-t pt-2"
           >
             <slot name="actions" :item="item">
