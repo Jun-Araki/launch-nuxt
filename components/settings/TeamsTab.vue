@@ -432,65 +432,64 @@ onMounted(fetchTeamMembers);
       }}</Button>
     </div>
     <template v-else-if="currentTeam">
-      <div
-        class="mx-6 mb-6 flex items-center gap-4 rounded-xl border bg-muted/20 p-5"
-      >
-        <SharedOrganisationAvatar
-          :name="currentTeam?.name"
-          :src="
-            currentTeam?.has_logo || currentTeam?.image_path
-              ? currentTeam?.image_url
-              : null
-          "
-          class="!h-14 !w-14"
-        />
-        <div class="min-w-0">
-          <p class="text-xs text-muted-foreground">
-            {{ t("common.organisations.label") }}
-          </p>
-          <h2 class="truncate text-xl font-semibold">
-            {{ currentTeam?.name }}
-          </h2>
-          <p class="text-sm text-muted-foreground">
-            {{ t("settings.teams.memberCount", { count: members.length }) }}
-          </p>
-        </div>
-      </div>
-      <div v-if="isOwner" class="px-6 pb-6">
-        <h3 class="text-base font-semibold">
-          {{ t("settings.teams.detailsTitle") }}
-        </h3>
-        <p class="mt-1 text-sm text-muted-foreground">
-          {{ t("settings.teams.detailsDescription") }}
-        </p>
+      <div class="px-6 pb-6">
         <SettingsOrganisationLogoPicker
-          v-if="currentTeam"
+          v-if="isOwner"
           :team="currentTeam"
           :disabled="!isOwner || isDeleting || isRenaming"
-          class="my-5"
           @busy="logoSaving = $event"
           @updated="logoUpdated"
-        />
-        <form class="mt-4 max-w-xl" @submit.prevent="renameTeam">
-          <Label for="team-name">{{ t("settings.teams.teamName") }}</Label>
-          <div class="mt-2 flex items-center gap-2">
-            <Input
-              id="team-name"
-              v-model="teamName"
-              class="flex-1"
-              minlength="2"
-              maxlength="255"
-            />
-            <Button type="submit" class="shrink-0" :disabled="!canRename">
-              <Icon
-                v-if="isRenaming"
-                name="lucide:loader-2"
-                class="mr-2 h-4 w-4 animate-spin"
+        >
+          <form @submit.prevent="renameTeam">
+            <div
+              class="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1"
+            >
+              <Label for="team-name">{{ t("settings.teams.teamName") }}</Label>
+              <span class="text-xs text-muted-foreground">
+                {{ t("settings.teams.memberCount", { count: members.length }) }}
+              </span>
+            </div>
+            <div class="flex items-center gap-2">
+              <Input
+                id="team-name"
+                v-model="teamName"
+                class="min-w-0 flex-1"
+                minlength="2"
+                maxlength="255"
               />
-              {{ t("settings.teams.save") }}
-            </Button>
+              <Button type="submit" class="shrink-0" :disabled="!canRename">
+                <Icon
+                  v-if="isRenaming"
+                  name="lucide:loader-2"
+                  class="mr-2 h-4 w-4 animate-spin"
+                />
+                {{ t("settings.teams.save") }}
+              </Button>
+            </div>
+          </form>
+        </SettingsOrganisationLogoPicker>
+        <div v-else class="flex items-center gap-4">
+          <SharedOrganisationAvatar
+            :name="currentTeam.name"
+            :src="
+              currentTeam.has_logo || currentTeam.image_path
+                ? currentTeam.image_url
+                : null
+            "
+            class="!h-16 !w-16 shrink-0"
+          />
+          <div class="min-w-0">
+            <p class="text-xs text-muted-foreground">
+              {{ t("common.organisations.label") }}
+            </p>
+            <h2 class="truncate text-lg font-semibold">
+              {{ currentTeam.name }}
+            </h2>
+            <p class="mt-1 text-xs text-muted-foreground">
+              {{ t("settings.teams.memberCount", { count: members.length }) }}
+            </p>
           </div>
-        </form>
+        </div>
       </div>
 
       <div class="px-6 py-6 first:pt-0">
@@ -604,17 +603,19 @@ onMounted(fetchTeamMembers);
           <div
             v-for="invitation in invitations"
             :key="invitation.id"
-            class="flex items-center justify-between rounded-lg border p-3"
+            class="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between"
           >
-            <div class="flex items-center gap-3">
-              <Avatar class="h-8 w-8">
+            <div class="flex min-w-0 items-center gap-3">
+              <Avatar class="h-8 w-8 shrink-0">
                 <AvatarFallback class="text-xs">
                   {{ invitation.email[0].toUpperCase() }}
                 </AvatarFallback>
               </Avatar>
-              <div>
-                <span class="text-sm font-medium">{{ invitation.email }}</span>
-                <div class="flex items-center gap-1.5">
+              <div class="min-w-0">
+                <span class="block break-all text-sm font-medium">{{
+                  invitation.email
+                }}</span>
+                <div class="flex flex-wrap items-center gap-1.5">
                   <Badge variant="secondary" class="text-xs capitalize">{{
                     roleLabel(invitation.role)
                   }}</Badge>
@@ -624,7 +625,10 @@ onMounted(fetchTeamMembers);
                 </div>
               </div>
             </div>
-            <div v-if="canManageTeam" class="flex items-center gap-1">
+            <div
+              v-if="canManageTeam"
+              class="flex shrink-0 flex-wrap items-center gap-1 self-end sm:self-auto"
+            >
               <Button
                 variant="ghost"
                 size="sm"

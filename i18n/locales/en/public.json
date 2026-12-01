@@ -20,10 +20,10 @@
         "afternoon": "Good afternoon",
         "evening": "Good evening"
       },
-      "teamRequired": "Set up your team",
-      "teamRequiredDescription": "Create a team or select one from the account menu to get started.",
+      "teamRequired": "Set up your organisation",
+      "teamRequiredDescription": "Create an organisation or select one from the organisation menu to get started.",
       "subscriptionRequired": "Subscription required",
-      "subscriptionDescription": "Choose a plan for your team to start adding and managing servers.",
+      "subscriptionDescription": "Choose a plan for your organisation to start adding and managing servers.",
       "viewPlans": "View plans",
       "contactSupport": "Contact support",
       "subscriptionIncludes": "What you'll get with a subscription:",

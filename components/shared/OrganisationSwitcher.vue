@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { watch } from "vue";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -14,6 +15,10 @@ const { t } = useI18n();
 const { open } = useSettingsSheet();
 const menuOpen = ref(false);
 const createOpen = ref(false);
+const trigger = ref<HTMLButtonElement | null>(null);
+watch(createOpen, (isOpen) => {
+  if (!isOpen) requestAnimationFrame(() => trigger.value?.focus());
+});
 const current = computed(
   () =>
     teams.value.find(
@@ -29,6 +34,7 @@ const create = () => {
   <DropdownMenu v-model:open="menuOpen">
     <DropdownMenuTrigger as-child>
       <button
+        ref="trigger"
         type="button"
         class="flex min-w-0 items-center gap-2 rounded-lg p-1.5 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         :aria-label="
@@ -61,7 +67,11 @@ const create = () => {
         />
       </button>
     </DropdownMenuTrigger>
-    <DropdownMenuContent align="start" class="w-72">
+    <DropdownMenuContent
+      align="start"
+      class="w-72"
+      @close-auto-focus="createOpen && $event.preventDefault()"
+    >
       <DropdownMenuLabel class="text-xs text-muted-foreground">{{
         t("common.organisations.yours")
       }}</DropdownMenuLabel>

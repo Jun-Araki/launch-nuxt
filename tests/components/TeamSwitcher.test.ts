@@ -19,7 +19,12 @@ vi.mock("vue-sonner", () => ({
   toast: { success: mocks.success, error: mocks.error },
 }));
 
-const user = ref({
+const user = ref<{
+  id: string;
+  current_team_id: string;
+  role: TeamRole | undefined;
+  current_team?: { id: string; is_subscribed?: boolean };
+}>({
   id: "user",
   current_team_id: "personal",
   role: "owner" as TeamRole | undefined,
@@ -32,6 +37,7 @@ const teams = [
     name: "Launch",
     personal_team: true,
     is_owner: true,
+    is_subscribed: false,
   },
   {
     id: "01TEAM123456",
@@ -39,6 +45,7 @@ const teams = [
     name: "Launch",
     personal_team: false,
     is_owner: false,
+    is_subscribed: false,
   },
 ];
 const teamState = ref<Array<(typeof teams)[number]>>([]);
@@ -187,6 +194,61 @@ describe("team switcher", () => {
     ).toEqual([1, 1, 1, 1]);
     expect(mocks.navigateTo).toHaveBeenCalledWith("/dashboard");
     expect(mocks.success).toHaveBeenCalledWith("Switched to Launch");
+  });
+
+  it.each([true, false])(
+    "uses the destination subscription status (%s) while user refresh is pending",
+    async (subscribed) => {
+      const wrapper = mountSwitcher();
+      await flushPromises();
+      let finishFetch!: () => void;
+      mocks.fetchUser.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishFetch = () => resolve(user.value);
+          }),
+      );
+      mocks.api.mockResolvedValueOnce({
+        data: {
+          id: "user",
+          current_team_id: "01TEAM123456",
+          role: "member",
+          current_team: { ...teams[1], is_subscribed: subscribed },
+        },
+      });
+
+      const switching = setupState(wrapper).switchTeam("01TEAM123456");
+      await flushPromises();
+
+      expect(user.value.current_team_id).toBe("01TEAM123456");
+      expect(user.value.current_team?.is_subscribed).toBe(subscribed);
+      expect(user.value.role).toBeUndefined();
+      expect(states.get("teams.switching")?.value).toBe(true);
+      expect(teams[1]?.is_subscribed).toBe(false);
+      finishFetch();
+      await switching;
+      wrapper.unmount();
+    },
+  );
+
+  it("does not copy list entitlements when a switch response omits the current team", async () => {
+    const wrapper = mountSwitcher();
+    await flushPromises();
+    let finishFetch!: () => void;
+    mocks.fetchUser.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishFetch = () => resolve(user.value);
+        }),
+    );
+    const switching = setupState(wrapper).switchTeam("01TEAM123456");
+    await flushPromises();
+    expect(user.value.current_team_id).toBe("01TEAM123456");
+    expect(user.value.current_team).toBeUndefined();
+    expect(teams[1]?.is_subscribed).toBe(false);
+    finishFetch();
+    await switching;
+    wrapper.unmount();
   });
 
   it("waits for the team cookie before capturing the refreshed user context", async () => {

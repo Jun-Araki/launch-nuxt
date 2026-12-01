@@ -105,13 +105,21 @@ const mountTab = () =>
         Icon: true,
         SharedOrganisationAvatar: true,
         SettingsInviteMember: true,
-        SettingsOrganisationLogoPicker: true,
+        SettingsOrganisationLogoPicker: {
+          name: "SettingsOrganisationLogoPicker",
+          template: "<div><slot /></div>",
+        },
         Avatar: { template: "<div><slot /></div>" },
         AvatarFallback: { template: "<div><slot /></div>" },
         AvatarImage: true,
         Badge: { template: "<span><slot /></span>" },
         Button: { template: "<button><slot /></button>" },
-        Input: true,
+        Input: {
+          props: ["modelValue"],
+          emits: ["update:modelValue"],
+          template:
+            '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
+        },
         Label: { template: "<label><slot /></label>" },
         Select: { template: "<div><slot /></div>" },
         SelectContent: { template: "<div><slot /></div>" },
@@ -226,7 +234,9 @@ describe("team settings", () => {
   it("loads owner controls, members, invitations, and transfer destinations", async () => {
     const wrapper = mountTab();
     await flushPromises();
-    expect(wrapper.text()).toContain("Organisation details");
+    expect(wrapper.get<HTMLInputElement>("#team-name").element.value).toBe(
+      source.name,
+    );
     expect(wrapper.text()).toContain("Team Member");
     expect(wrapper.text()).toContain("pending@example.com");
     expect(setupState(wrapper).transferToTeamId).toBe("destination");
@@ -238,8 +248,9 @@ describe("team settings", () => {
   it("renames the current team and refreshes the user", async () => {
     const wrapper = mountTab();
     await flushPromises();
-    setSetupRef(wrapper, "teamName", "  Renamed  ");
-    await setupState(wrapper).renameTeam();
+    await wrapper.get("#team-name").setValue("  Renamed  ");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
     expect(mocks.api).toHaveBeenCalledWith("/teams/source", {
       method: "PUT",
       body: { name: "Renamed" },
@@ -422,7 +433,7 @@ describe("team settings", () => {
     const wrapper = mountTab();
     await flushPromises();
     expect(mocks.api).not.toHaveBeenCalledWith("/teams/source/invitations");
-    expect(wrapper.text()).not.toContain("Organisation details");
+    expect(wrapper.find("#team-name").exists()).toBe(false);
     mocks.api.mockClear();
     setSetupRef(wrapper, "teamName", "Forbidden rename");
     await setupState(wrapper).renameTeam();

@@ -20,7 +20,58 @@ describe("organisation switcher", () => {
     vi.stubGlobal("useI18n", createI18nStub);
     vi.stubGlobal("useSettingsSheet", () => ({ open: vi.fn() }));
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps focus in creation and returns it to the switcher after closing", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) =>
+      setTimeout(() => callback(0), 0),
+    );
+    const wrapper = shallowMount(OrganisationSwitcher, {
+      attachTo: document.body,
+      global: {
+        renderStubDefaultSlot: true,
+        stubs: {
+          Icon: true,
+          SharedOrganisationAvatar: true,
+          SharedTeamSwitcher: {
+            name: "TeamSwitcher",
+            emits: ["create-team"],
+            template: "<div />",
+          },
+          SettingsCreateTeam: {
+            name: "CreateTeam",
+            props: ["open"],
+            emits: ["update:open"],
+            template: '<input v-if="open" data-create-name />',
+          },
+        },
+      },
+    });
+    const trigger = wrapper.get("button").element as HTMLButtonElement;
+    trigger.focus();
+    wrapper.findComponent({ name: "TeamSwitcher" }).vm.$emit("create-team");
+    await wrapper.vm.$nextTick();
+    const input = wrapper.get("input").element as HTMLInputElement;
+    input.focus();
+    const closeMenu = new Event("close-auto-focus", { cancelable: true });
+    wrapper
+      .findComponent({ name: "DropdownMenuContent" })
+      .vm.$emit("close-auto-focus", closeMenu);
+    expect(closeMenu.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(input);
+
+    wrapper
+      .findComponent({ name: "CreateTeam" })
+      .vm.$emit("update:open", false);
+    await wrapper.vm.$nextTick();
+    vi.runAllTimers();
+    expect(document.activeElement).toBe(trigger);
+    wrapper.unmount();
+  });
 
   it("keeps creation open after closing the organisation dropdown", async () => {
     const wrapper = shallowMount(OrganisationSwitcher, {

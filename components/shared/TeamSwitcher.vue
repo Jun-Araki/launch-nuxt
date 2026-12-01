@@ -6,7 +6,7 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
 } from "~/components/ui/dropdown-menu";
-import type { Team } from "~/types";
+import type { Team, User } from "~/types";
 import { duplicateTeamNames, teamQualifier } from "~/utils/teams";
 
 const { user, fetchUser } = useAuth();
@@ -58,13 +58,21 @@ const switchTeam = async (teamId: string) => {
     session === (getRefreshToken() || getAccessToken());
   const team = teams.value.find((item) => item.id === teamId);
   try {
-    await $api(`/teams/${teamId}/switch`, { method: "POST" });
+    const { data: switchedUser } = await $api<{ data: User }>(
+      `/teams/${teamId}/switch`,
+      { method: "POST" },
+    );
     if (!isCurrent()) return;
     // The old team's role must not authorize controls against the new team.
     if (user.value) {
       user.value.role = undefined;
       user.value.current_team_id = teamId;
-      user.value.current_team = team;
+      // List metadata has no live billing entitlements. Use the switch result
+      // or leave subscription status unknown until the user refresh completes.
+      user.value.current_team =
+        switchedUser?.current_team?.id === teamId
+          ? switchedUser.current_team
+          : undefined;
     }
     setCurrentTeamId(teamId);
     // Let Nuxt publish the team cookie before fetchUser captures its context.

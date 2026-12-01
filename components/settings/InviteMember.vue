@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount } from "vue";
+import { onBeforeUnmount, watch } from "vue";
 import { toast } from "vue-sonner";
 import * as z from "zod";
 import { Button } from "~/components/ui/button";
@@ -78,11 +78,11 @@ const resetForm = () => {
   errors.value = {};
 };
 
-const handleClose = (isOpen: boolean) => {
+watch(open, (isOpen) => {
   if (!isOpen) {
     resetForm();
   }
-};
+});
 
 const validate = () => {
   const result = schema.value.safeParse({
@@ -155,17 +155,7 @@ const onSubmit = async () => {
 </script>
 
 <template>
-  <Dialog
-    :open="open"
-    @update:open="
-      (value) => {
-        if (!isLoading) {
-          open = value;
-          handleClose(value);
-        }
-      }
-    "
-  >
+  <Dialog :open="open" @update:open="!isLoading && (open = $event)">
     <DialogContent class="sm:max-w-md">
       <DialogHeader>
         <DialogTitle>{{ t("settings.teamDialogs.inviteTitle") }}</DialogTitle>

@@ -85,19 +85,18 @@ const save = async (remove = false) => {
 </script>
 
 <template>
-  <div class="space-y-3">
-    <label :for="inputId" class="text-sm font-medium">{{
-      t("settings.teams.logo")
-    }}</label>
-    <div class="flex flex-wrap items-center gap-4">
+  <div>
+    <label :for="inputId" class="sr-only">{{ t("settings.teams.logo") }}</label>
+    <div class="flex items-start gap-4">
       <SharedOrganisationAvatar
         :name="team.name"
         :src="
           preview || (team.has_logo || team.image_path ? team.image_url : null)
         "
-        class="!h-16 !w-16"
+        class="!h-16 !w-16 shrink-0"
       />
-      <div class="space-y-2">
+      <div class="min-w-0 flex-1 space-y-3">
+        <slot />
         <input
           :id="inputId"
           ref="input"
@@ -157,13 +156,13 @@ const save = async (remove = false) => {
         </p>
         <p
           v-if="selected"
-          class="max-w-64 truncate text-xs text-muted-foreground"
+          class="max-w-full truncate text-xs text-muted-foreground"
         >
           {{ selected.name }}
         </p>
       </div>
     </div>
-    <p v-if="error" role="alert" class="text-sm text-destructive">
+    <p v-if="error" role="alert" class="mt-3 text-sm text-destructive">
       {{ error }}
     </p>
   </div>

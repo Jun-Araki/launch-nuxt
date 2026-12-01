@@ -20,10 +20,10 @@
         "afternoon": "こんにちは",
         "evening": "こんばんは"
       },
-      "teamRequired": "チームを設定",
-      "teamRequiredDescription": "チームを作成するか、アカウントメニューから既存のチームを選択してください。",
+      "teamRequired": "組織を設定",
+      "teamRequiredDescription": "組織を作成するか、組織メニューから既存の組織を選択してください。",
       "subscriptionRequired": "サブスクリプションが必要です",
-      "subscriptionDescription": "サーバーを追加・管理するには、チームのプランを選択してください。",
+      "subscriptionDescription": "サーバーを追加・管理するには、組織のプランを選択してください。",
       "viewPlans": "プランを見る",
       "contactSupport": "サポートに問い合わせる",
       "subscriptionIncludes": "サブスクリプションに含まれる機能：",

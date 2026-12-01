@@ -200,7 +200,7 @@ Object.assign(window, Vue, {
     if (parts[2] === "switch") {
       user.value.current_team_id = team.id;
       await fetchUser();
-      return { data: team };
+      return { data: user.value };
     }
     if (parts[2] === "members") {
       if (method === "PUT") {
