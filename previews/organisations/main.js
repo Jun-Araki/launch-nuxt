@@ -3,7 +3,7 @@ import * as Icons from "lucide-vue-next";
 import App from "./App.vue";
 import Switcher from "../../components/shared/OrganisationSwitcher.vue";
 import Avatar from "../../components/shared/OrganisationAvatar.vue";
-import LaunchctlMark from "../../components/shared/LaunchctlMark.vue";
+import LaunchctlWordmark from "../../components/shared/LaunchctlWordmark.vue";
 import TeamSwitcher from "../../components/shared/TeamSwitcher.vue";
 import TeamsTab from "../../components/settings/TeamsTab.vue";
 import Sheet from "../../components/settings/Sheet.vue";
@@ -246,7 +246,7 @@ for (const [name, component] of Object.entries({
   Icon,
   SharedOrganisationSwitcher: Switcher,
   SharedOrganisationAvatar: Avatar,
-  SharedLaunchctlMark: LaunchctlMark,
+  SharedLaunchctlWordmark: LaunchctlWordmark,
   SharedTeamSwitcher: TeamSwitcher,
   SettingsTeamsTab: TeamsTab,
   SettingsSheet: Sheet,

@@ -1833,14 +1833,16 @@ const navigateTo = (path: string) => {
   <nav
     class="z-40 w-full shrink-0 border-b border-divider bg-background/70 backdrop-blur-lg"
   >
-    <div class="flex h-16 items-center justify-between px-4 lg:px-8">
-      <div class="flex min-w-0 items-center gap-1">
+    <div
+      class="flex min-h-16 flex-wrap items-center justify-between px-4 sm:flex-nowrap lg:px-8"
+    >
+      <div class="flex h-16 min-w-0 flex-1 items-center gap-1 sm:flex-initial">
         <NuxtLink
           to="/dashboard"
-          aria-label="launchctl dashboard"
-          class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          aria-label="lctl — launchctl dashboard"
+          class="group/brand flex h-11 min-w-11 shrink-0 items-center justify-center rounded-lg px-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <SharedLaunchctlMark class="h-8 w-8" />
+          <SharedLaunchctlWordmark />
         </NuxtLink>
         <ClientOnly><SharedOrganisationSwitcher /></ClientOnly>
       </div>
@@ -1848,7 +1850,7 @@ const navigateTo = (path: string) => {
       <!-- Subscription Banner -->
       <div
         v-if="user?.current_team_id && !isSubscribed"
-        class="group relative h-5 cursor-pointer overflow-hidden text-sm"
+        class="group relative order-last mb-3 h-5 w-full cursor-pointer overflow-hidden text-sm sm:order-none sm:mb-0 sm:w-auto"
         @click="openSettingsSheet('billing')"
       >
         <span
@@ -1864,7 +1866,7 @@ const navigateTo = (path: string) => {
         </span>
       </div>
 
-      <div class="flex items-center space-x-2">
+      <div class="flex shrink-0 items-center space-x-2">
         <LayoutActiveActions v-if="isSubscribed" />
         <!-- User Menu (with Teams) -->
         <ClientOnly>
@@ -1882,7 +1884,7 @@ const navigateTo = (path: string) => {
                 </Avatar>
 
                 <ChevronDown
-                  class="ml-1 h-3.5 w-3.5 text-muted-foreground transition-transform duration-150 group-hover:translate-y-0.5"
+                  class="ml-1 hidden h-3.5 w-3.5 text-muted-foreground transition-transform duration-150 group-hover:translate-y-0.5 min-[400px]:block"
                 />
               </button>
             </DropdownMenuTrigger>

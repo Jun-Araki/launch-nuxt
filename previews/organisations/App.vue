@@ -5,14 +5,16 @@ const { open } = useSettingsSheet();
 </script>
 <template>
   <nav class="border-b border-border bg-background">
-    <div class="flex h-16 items-center justify-between px-4 lg:px-8">
-      <div class="flex min-w-0 items-center gap-1">
+    <div
+      class="flex min-h-16 flex-wrap items-center justify-between px-4 sm:flex-nowrap lg:px-8"
+    >
+      <div class="flex h-16 min-w-0 flex-1 items-center gap-1 sm:flex-initial">
         <a
           href="#"
-          aria-label="launchctl dashboard"
-          class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          aria-label="lctl — launchctl dashboard"
+          class="group/brand flex h-11 min-w-11 shrink-0 items-center justify-center rounded-lg px-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <SharedLaunchctlMark class="h-8 w-8" />
+          <SharedLaunchctlWordmark />
         </a>
         <SharedOrganisationSwitcher />
       </div>
