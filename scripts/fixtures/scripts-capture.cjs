@@ -66,7 +66,7 @@ function createSession() {
         let data = activeExecution ? [activeExecution, ...history] : history;
         if (params.has('batch_id')) data = data.filter(row => row.batch_id === params.get('batch_id'));
         if (params.has('server_id')) data = data.filter(row => row.server_id === params.get('server_id'));
-        if (params.get('summary') === 'true') data = data.map(({ output, ...row }) => row);
+        if (params.get('summary') === 'true') data = data.map(row => ({ ...row, output: undefined }));
         return { success: true, data };
       }
       if (key === '/script-executions/101') return { success: true, data: activeExecution || execution };
