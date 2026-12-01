@@ -1,97 +1,54 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
-import { Button } from "~/components/ui/button";
-import { Badge } from "~/components/ui/badge";
+import { useScripts, type SavedScript } from "~/composables/useScripts";
 
-definePageMeta({
-  layout: "default",
-  middleware: "auth",
-});
-
+definePageMeta({ layout: "default", middleware: "auth" });
 const { t } = useI18n();
 useHead({ title: () => t("operations.scripts.list.pageTitle") });
-
-interface Script {
-  id: string;
-  name: string;
-  run_as: "root" | "local";
-  content: string;
-  user_id: string;
-  team_id: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-const scripts = ref<Script[]>([]);
-const isLoading = ref(true);
-const selectedScript = ref<Script | null>(null);
+const {
+  scripts,
+  isLoading,
+  loadError,
+  search,
+  filteredScripts,
+  fetchScripts,
+  canEdit: isScriptOwner,
+} = useScripts();
+const { canEdit, canDelete } = useCan();
+const selectedScript = ref<SavedScript | null>(null);
+// The run target persists after the picker closes so the output stays mounted.
+const runTarget = ref<SavedScript | null>(null);
 const isEditDialogOpen = ref(false);
 const isRunDialogOpen = ref(false);
 const isHistoryDialogOpen = ref(false);
 const confirmationDialog = ref<InstanceType<
   typeof import("~/components/shared/ConfirmationDialog.vue").default
 > | null>(null);
-
-// Watch for refresh trigger from navbar
-const scriptsRefreshKey = useState("scriptsRefreshKey", () => 0);
-watch(scriptsRefreshKey, () => {
-  fetchScripts();
-});
-
-const fetchScripts = async () => {
-  try {
-    const response = await $api<{ data: Script[] }>("/scripts");
-    scripts.value = response.data;
-  } catch {
-    toast.error(t("operations.scripts.list.loadError"));
-  } finally {
-    isLoading.value = false;
-  }
-};
-
-const editScript = (script: Script) => {
+const { user } = useAuth();
+watch(
+  () => [user.value?.id, user.value?.current_team_id],
+  () => {
+    selectedScript.value = null;
+    runTarget.value = null;
+    isEditDialogOpen.value = false;
+    isRunDialogOpen.value = false;
+    isHistoryDialogOpen.value = false;
+  },
+);
+const editScript = (script: SavedScript) => {
   selectedScript.value = script;
   isEditDialogOpen.value = true;
 };
-
-const runScript = (script: Script) => {
-  selectedScript.value = script;
+const runScript = (script: SavedScript) => {
+  runTarget.value = script;
   isRunDialogOpen.value = true;
 };
-
-const viewHistory = (script: Script) => {
+const viewHistory = (script: SavedScript) => {
   selectedScript.value = script;
   isHistoryDialogOpen.value = true;
 };
-
-const handleScriptUpdated = () => {
-  isEditDialogOpen.value = false;
-  selectedScript.value = null;
-  fetchScripts();
-};
-
-const handleScriptRan = () => {
-  isRunDialogOpen.value = false;
-  selectedScript.value = null;
-  fetchScripts();
-};
-
-watch(isEditDialogOpen, (open) => {
-  if (!open) selectedScript.value = null;
-});
-
-watch(isRunDialogOpen, (open) => {
-  if (!open) selectedScript.value = null;
-});
-
-watch(isHistoryDialogOpen, (open) => {
-  if (!open) selectedScript.value = null;
-});
-
-const deleteScript = async (script: Script) => {
-  if (!confirmationDialog.value) return;
-
-  const result = await confirmationDialog.value.show({
+const deleteScript = async (script: SavedScript) => {
+  const result = await confirmationDialog.value?.show({
     title: t("operations.scripts.list.deleteConfirmationTitle"),
     description: t("operations.scripts.list.deleteDescription", {
       name: script.name,
@@ -100,142 +57,203 @@ const deleteScript = async (script: Script) => {
     cancelText: t("operations.scripts.common.cancel"),
     destructive: true,
   });
-
-  if (result.ok) {
-    try {
-      await $api(`/scripts/${script.id}`, { method: "DELETE" });
-      scripts.value = scripts.value.filter((s) => s.id !== script.id);
-      toast.success(t("operations.scripts.list.deleted"));
-    } catch {
-      toast.error(t("operations.scripts.list.deleteError"));
-    }
+  if (!result?.ok) return;
+  try {
+    await $api(`/scripts/${script.id}`, { method: "DELETE" });
+    scripts.value = scripts.value.filter((item) => item.id !== script.id);
+    toast.success(t("operations.scripts.list.deleted"));
+  } catch (error: unknown) {
+    const err = error as { data?: { message?: string } };
+    toast.error(err.data?.message || t("operations.scripts.list.deleteError"));
   }
 };
-
 onMounted(fetchScripts);
 </script>
 
 <template>
-  <div class="pb-10">
+  <div class="space-y-6 pb-10">
     <SharedConfirmationDialog ref="confirmationDialog" />
-
-    <!-- Edit Script Dialog -->
     <ScriptsCreateScript
       v-if="selectedScript && isEditDialogOpen"
       v-model:open="isEditDialogOpen"
       :script="selectedScript"
-      @updated="handleScriptUpdated"
+      hide-trigger
+      @updated="fetchScripts"
     />
-
-    <!-- Run Script Dialog -->
     <ScriptsRunScript
-      v-if="selectedScript && isRunDialogOpen"
+      v-if="runTarget"
+      :key="runTarget.id"
       v-model:open="isRunDialogOpen"
-      :script="selectedScript"
-      @ran="handleScriptRan"
+      :script="runTarget"
     />
-
-    <!-- Execution History -->
     <ScriptsExecutionHistory
       v-if="selectedScript && isHistoryDialogOpen"
       v-model:open="isHistoryDialogOpen"
       :script="selectedScript"
     />
 
-    <div v-if="isLoading" class="flex items-center justify-center py-12">
-      <Icon
-        name="lucide:loader-2"
-        class="h-8 w-8 animate-spin text-muted-foreground"
-      />
-    </div>
-
-    <div
-      v-else-if="scripts.length === 0"
-      class="flex h-[50vh] w-full flex-col items-center justify-center space-y-4 rounded-lg border bg-card"
-    >
-      <Icon name="lucide:scroll-text" class="h-16 w-16 text-muted-foreground" />
-      <div class="text-center">
-        <p class="font-medium">{{ t("operations.scripts.list.emptyTitle") }}</p>
-        <p class="text-sm text-muted-foreground">
-          {{ t("operations.scripts.list.emptyDescription") }}
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div class="max-w-2xl space-y-1">
+        <h1 class="text-xl font-semibold tracking-tight">
+          {{ t("operations.scripts.common.scripts") }}
+        </h1>
+        <p class="text-sm leading-relaxed text-muted-foreground">
+          {{ t("operations.scripts.list.description") }}
         </p>
       </div>
+      <ScriptsCreateScript v-if="canEdit" @created="fetchScripts" />
     </div>
 
-    <div v-else class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <div class="grid gap-3 rounded-lg border bg-muted/30 p-4 sm:grid-cols-3">
       <div
-        v-for="script in scripts"
-        :key="script.id"
-        class="group rounded-lg border bg-card p-4 transition-colors hover:bg-muted/50"
+        v-for="usage in ['manual', 'provision', 'schedule']"
+        :key="usage"
+        class="flex items-start gap-2.5 text-sm"
       >
-        <div class="flex items-start justify-between gap-3">
-          <div class="flex items-start gap-3">
-            <div
-              class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted"
-            >
-              <Icon
-                name="lucide:terminal"
-                class="h-5 w-5 text-muted-foreground"
-              />
-            </div>
-            <div class="flex-1 min-w-0">
-              <h3 class="font-semibold truncate">{{ script.name }}</h3>
-            </div>
-          </div>
-          <div
-            class="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100"
-          >
-            <Button
-              variant="ghost"
-              size="icon"
-              :title="t('operations.scripts.list.runTitle')"
-              :aria-label="t('operations.scripts.list.runTitle')"
-              @click.stop="runScript(script)"
-            >
-              <Icon name="lucide:play" class="h-4 w-4" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              :title="t('operations.scripts.list.historyTitle')"
-              :aria-label="t('operations.scripts.list.historyTitle')"
-              @click.stop="viewHistory(script)"
-            >
-              <Icon name="lucide:history" class="h-4 w-4" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              :title="t('operations.scripts.list.editTitle')"
-              :aria-label="t('operations.scripts.list.editTitle')"
-              @click.stop="editScript(script)"
-            >
-              <Icon name="lucide:pencil" class="h-4 w-4" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              :title="t('operations.scripts.list.deleteTitle')"
-              :aria-label="t('operations.scripts.list.deleteTitle')"
-              class="hover:bg-destructive/90 hover:text-white"
-              @click.stop="deleteScript(script)"
-            >
-              <Icon name="lucide:trash-2" class="h-4 w-4" />
-            </Button>
-          </div>
-        </div>
-
-        <div class="mt-4 flex items-center justify-between text-sm">
-          <Badge variant="outline" class="text-xs">
-            {{
-              script.run_as === "root"
-                ? t("operations.scripts.common.root")
-                : t("operations.scripts.common.captain")
-            }}
-          </Badge>
-          <SharedDateTooltip :date="script.created_at" />
+        <Icon
+          :name="
+            usage === 'manual'
+              ? 'lucide:play'
+              : usage === 'provision'
+                ? 'lucide:server-cog'
+                : 'lucide:clock'
+          "
+          class="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
+        />
+        <div>
+          <p class="font-medium">
+            {{ t(`operations.scripts.list.${usage}Title`) }}
+          </p>
+          <p class="mt-1 text-xs leading-relaxed text-muted-foreground">
+            {{ t(`operations.scripts.list.${usage}Hint`) }}
+          </p>
         </div>
       </div>
+    </div>
+
+    <div class="relative max-w-md">
+      <Icon
+        name="lucide:search"
+        class="absolute left-3 top-3 h-4 w-4 text-muted-foreground"
+      />
+      <Input
+        v-model="search"
+        class="pl-9"
+        :placeholder="t('operations.scripts.list.search')"
+        :aria-label="t('operations.scripts.list.search')"
+      />
+    </div>
+    <div
+      v-if="loadError"
+      role="alert"
+      class="flex items-center justify-between rounded-lg border border-destructive/30 p-4 text-sm"
+    >
+      <p>{{ t("operations.scripts.list.loadError") }}</p>
+      <Button variant="outline" @click="fetchScripts">{{
+        t("operations.scripts.common.retry")
+      }}</Button>
+    </div>
+    <div v-else-if="isLoading" class="flex justify-center py-12">
+      <Icon
+        name="lucide:loader-2"
+        class="h-6 w-6 animate-spin text-muted-foreground"
+      />
+    </div>
+    <div
+      v-else-if="filteredScripts.length === 0"
+      class="rounded-lg border border-dashed px-6 py-16 text-center"
+    >
+      <Icon
+        name="lucide:scroll-text"
+        class="mx-auto h-9 w-9 text-muted-foreground"
+      />
+      <p class="mt-4 font-medium">
+        {{
+          t(
+            search
+              ? "operations.scripts.list.noMatches"
+              : "operations.scripts.list.emptyTitle",
+          )
+        }}
+      </p>
+      <p class="mt-2 text-sm text-muted-foreground">
+        {{
+          t(
+            search
+              ? "operations.scripts.list.searchHint"
+              : "operations.scripts.list.emptyDescription",
+          )
+        }}
+      </p>
+    </div>
+    <div v-else class="grid gap-4 lg:grid-cols-2">
+      <article
+        v-for="script in filteredScripts"
+        :key="script.id"
+        class="min-w-0 rounded-lg border bg-card p-4"
+      >
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <h2 class="truncate font-semibold" :title="script.name">
+              {{ script.name }}
+            </h2>
+            <div class="mt-2 flex flex-wrap gap-2">
+              <Badge variant="outline">{{
+                t(
+                  script.team_id
+                    ? "operations.scripts.common.team"
+                    : "operations.scripts.common.personal",
+                )
+              }}</Badge
+              ><Badge variant="secondary">{{
+                t(
+                  script.run_as === "root"
+                    ? "operations.scripts.common.root"
+                    : "operations.scripts.common.captain",
+                )
+              }}</Badge>
+            </div>
+          </div>
+          <Button v-if="canEdit" size="sm" @click="runScript(script)"
+            ><Icon name="lucide:play" class="mr-1.5 h-3.5 w-3.5" />{{
+              t("operations.scripts.list.runTitle")
+            }}</Button
+          >
+        </div>
+        <pre
+          class="mt-4 h-24 overflow-hidden whitespace-pre-wrap break-all rounded-md bg-muted/40 p-3 font-mono text-xs leading-relaxed text-muted-foreground"
+          >{{ script.content.split("\n").slice(0, 5).join("\n") }}</pre
+        >
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs text-muted-foreground"
+            ><SharedDateTooltip :date="script.updated_at || script.created_at"
+          /></span>
+          <div class="flex items-center gap-1">
+            <Button variant="ghost" size="sm" @click="viewHistory(script)"
+              ><Icon name="lucide:history" class="mr-1.5 h-3.5 w-3.5" />{{
+                t("operations.scripts.list.historyTitle")
+              }}</Button
+            >
+            <Button
+              v-if="canEdit && isScriptOwner(script)"
+              variant="ghost"
+              size="sm"
+              @click="editScript(script)"
+              ><Icon name="lucide:pencil" class="mr-1.5 h-3.5 w-3.5" />{{
+                t("operations.scripts.list.editTitle")
+              }}</Button
+            >
+            <Button
+              v-if="canDelete && isScriptOwner(script)"
+              variant="ghost"
+              size="icon-sm"
+              :aria-label="t('operations.scripts.list.deleteTitle')"
+              @click="deleteScript(script)"
+              ><Icon name="lucide:trash-2" class="h-3.5 w-3.5"
+            /></Button>
+          </div>
+        </div>
+      </article>
     </div>
   </div>
 </template>

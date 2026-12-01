@@ -1,0 +1,64 @@
+name: Scripts Screenshots
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/scripts-screenshots.yml'
+      - 'scripts/**'
+      - 'components/scripts/**'
+      - 'components/server/**'
+      - 'components/shared/CodeEditor.vue'
+      - 'components/layout/Navbar.vue'
+      - 'composables/useScript*.ts'
+      - 'composables/useServerTypeRules.ts'
+      - 'pages/scripts/**'
+      - 'pages/servers/**'
+      - 'i18n/locales/**'
+      - 'utils/provisioningScripts.ts'
+      - 'nuxt.config.ts'
+      - 'package*.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scripts-screenshots-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      NUXT_TELEMETRY_DISABLED: '1'
+      NUXT_PUBLIC_API_BASE: http://127.0.0.1:47831/mock-api
+      NUXT_PUBLIC_WS_BASE: ws://127.0.0.1:47831/mock-api
+      LAUNCHCTL_CAPTURE_OUTPUT: ${{ github.workspace }}/artifacts/scripts-screenshots
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Check screenshot fixture contract
+        run: node scripts/capture-scripts.cjs --check
+      - name: Build the actual Nuxt app
+        run: npm run build
+      - name: Install screenshot browser
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.57.0
+          npx playwright install --with-deps chromium
+      - name: Capture real routes with sample API data
+        run: |
+          for theme in light dark; do
+            LAUNCHCTL_CAPTURE_THEME="$theme" LAUNCHCTL_CAPTURE_OUTPUT="$LAUNCHCTL_CAPTURE_OUTPUT/$theme" node scripts/capture-scripts.cjs
+          done
+      - name: Upload screenshots and capture report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: scripts-screenshots-${{ github.sha }}
+          path: artifacts/scripts-screenshots/
+          if-no-files-found: warn
+          retention-days: 14

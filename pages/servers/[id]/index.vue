@@ -289,6 +289,10 @@ onMounted(async () => {
       <ServerShowSchedulers :server="server" />
     </div>
 
+    <div v-else-if="activeTab === 'scripts'">
+      <ServerScripts :server="server" />
+    </div>
+
     <!--
       Docker-server tabs. Containers/Volumes/Traefik render placeholder
       empty states for now — see phase 1 in

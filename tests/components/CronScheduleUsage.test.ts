@@ -60,6 +60,7 @@ beforeEach(() => {
     user: ref({ current_team_id: "team-1" }),
   }));
   vi.stubGlobal("useI18n", createI18nStub);
+  vi.stubGlobal("useCan", () => ({ canEdit: ref(true), canDelete: ref(true) }));
   vi.stubGlobal("useDockerApplicationEvents", vi.fn());
   vi.stubGlobal("useServerModelEvents", vi.fn());
   vi.stubGlobal("useLiveRefresh", (refresh: () => Promise<unknown>) => refresh);

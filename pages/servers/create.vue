@@ -31,6 +31,10 @@ import { Tabs, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { Switch } from "~/components/ui/switch";
 import { Separator } from "~/components/ui/separator";
 import { useStableMetadataLabels } from "~/composables/useStableMetadataLabels";
+import {
+  validProvisioningScripts,
+  type ProvisioningScript,
+} from "~/utils/provisioningScripts";
 import type { SSHKey, ConnectedServerProvider } from "~/types";
 import {
   serverService,
@@ -66,6 +70,7 @@ interface CloudServiceConfig {
 }
 
 const isLoading = ref(false);
+const provisioningScripts = ref<ProvisioningScript[]>([]);
 const isLoadingOptions = ref(true);
 
 // Options from API
@@ -218,6 +223,7 @@ const serverTypeDescription = computed(() => {
 });
 
 const onSubmit = handleSubmit(async (data) => {
+  if (!validProvisioningScripts(provisioningScripts.value)) return;
   isLoading.value = true;
   try {
     // Force inapplicable fields to "none" based on the server type so we never
@@ -227,6 +233,7 @@ const onSubmit = handleSubmit(async (data) => {
       ...data,
       database: rules.showsDatabase ? data.database : "none",
       php: rules.showsPhp ? data.php : "none",
+      provisioning_scripts: provisioningScripts.value,
     };
     const response = await serverService.create(payload);
     toast.success(t("server.create.creationStarted"));
@@ -590,12 +597,24 @@ onMounted(fetchOptions);
         </CardContent>
       </Card>
 
+      <ServerProvisioningScripts
+        v-model="provisioningScripts"
+        :disabled="isLoading"
+      />
+
       <!-- Submit -->
       <div class="flex justify-end gap-4">
         <Button type="button" variant="outline" @click="navigateTo('/servers')">
           {{ t("server.common.cancel") }}
         </Button>
-        <Button type="submit" :disabled="isLoading || !canCreateServer">
+        <Button
+          type="submit"
+          :disabled="
+            isLoading ||
+            !canCreateServer ||
+            !validProvisioningScripts(provisioningScripts)
+          "
+        >
           <Icon
             v-if="isLoading"
             name="lucide:loader-2"

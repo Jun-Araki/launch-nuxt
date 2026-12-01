@@ -42,6 +42,12 @@ const PHP_TABS: ServerDetailTab[] = [
   },
   { value: "daemons", label: "Daemons", query: "daemons", icon: "lucide:bot" },
   {
+    value: "scripts",
+    label: "Scripts",
+    query: "scripts",
+    icon: "lucide:terminal-square",
+  },
+  {
     value: "schedulers",
     label: "Schedulers",
     query: "schedulers",
@@ -76,6 +82,12 @@ const LOADBALANCER_TABS: ServerDetailTab[] = [
   },
   { value: "daemons", label: "Daemons", query: "daemons", icon: "lucide:bot" },
   {
+    value: "scripts",
+    label: "Scripts",
+    query: "scripts",
+    icon: "lucide:terminal-square",
+  },
+  {
     value: "schedulers",
     label: "Schedulers",
     query: "schedulers",
@@ -109,6 +121,12 @@ const DOCKER_TABS: ServerDetailTab[] = [
     icon: "lucide:network",
   },
   { value: "daemons", label: "Daemons", query: "daemons", icon: "lucide:bot" },
+  {
+    value: "scripts",
+    label: "Scripts",
+    query: "scripts",
+    icon: "lucide:terminal-square",
+  },
   {
     value: "schedulers",
     label: "Schedulers",

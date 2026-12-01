@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
-import * as z from "zod";
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
@@ -26,32 +25,23 @@ import type { Cron, Server } from "~/types";
 interface Props {
   server: Server;
   cron?: Cron;
+  scriptId?: string;
+  hideTrigger?: boolean;
 }
 
 const props = defineProps<Props>();
 const { t } = useI18n();
+const { canEdit } = useCan();
 const serverId = computed(() => props.server.id);
 
 // Server users with local user prioritized first
 const serverUsers = computed(() => {
   const users = props.server.users;
-  if (!users) {
-    return [];
-  }
-
-  const result: { value: string; label: string }[] = [];
-
-  // Add local user first (priority)
-  if (users.local) {
-    result.push({ value: users.local, label: users.local });
-  }
-
-  // Add root user second
-  if (users.root) {
-    result.push({ value: users.root, label: users.root });
-  }
-
-  return result;
+  // `users.root` is the SSH login account (for example ubuntu on AWS).
+  // Cron runs as the literal Unix user, so root must remain a separate choice.
+  return [...new Set([users?.local, "root", users?.root, props.cron?.user])]
+    .filter((value): value is string => !!value)
+    .map((value) => ({ value, label: value }));
 });
 
 // Get default user (local user has priority)
@@ -68,6 +58,62 @@ const errors = ref<Record<string, string>>({});
 const confirmationDialog = ref<InstanceType<
   typeof import("~/components/shared/ConfirmationDialog.vue").default
 > | null>(null);
+
+type Source = "command" | "saved_script" | "inline_script";
+interface SavedScript {
+  id: string;
+  name: string;
+  content: string;
+  run_as: "root" | "local";
+}
+
+const scripts = ref<SavedScript[]>([]);
+const isLoadingScripts = ref(false);
+const scriptsLoadFailed = ref(false);
+const source = ref<Source>("command");
+const selectedScriptId = ref("");
+const scriptContent = ref("");
+const useLatestVersion = ref(false);
+const selectedScript = computed(() =>
+  scripts.value.find((script) => script.id === selectedScriptId.value),
+);
+const preservesSnapshot = computed(
+  () =>
+    !!props.cron?.script_id &&
+    props.cron.script_id === selectedScriptId.value &&
+    !useLatestVersion.value,
+);
+const savedContent = computed(() =>
+  preservesSnapshot.value
+    ? props.cron?.script_content || ""
+    : selectedScript.value?.content || "",
+);
+const missingOriginalScript = computed(
+  () =>
+    !!props.cron?.script_id &&
+    !scripts.value.some((script) => script.id === props.cron?.script_id),
+);
+
+const loadScripts = async () => {
+  isLoadingScripts.value = true;
+  scriptsLoadFailed.value = false;
+  try {
+    const response = await $api<{ data: SavedScript[] }>("/scripts");
+    scripts.value = response.data;
+    if (
+      !props.cron &&
+      props.scriptId &&
+      selectedScriptId.value === props.scriptId &&
+      user.value === defaultUser.value
+    ) {
+      selectScript(props.scriptId);
+    }
+  } catch {
+    scriptsLoadFailed.value = true;
+  } finally {
+    isLoadingScripts.value = false;
+  }
+};
 
 // Form values
 const command = ref(props.cron?.command || "");
@@ -86,77 +132,90 @@ const frequencies = computed<Record<string, string>>(() => ({
   custom: t("server.schedulerForm.customExpression"),
 }));
 
-const getSchema = () =>
-  z
-    .object({
-      command: z
-        .string()
-        .min(1, t("server.schedulerForm.commandRequired"))
-        .max(255),
-      user: z.string().min(1, t("server.schedulerForm.userRequired")),
-      frequency: z.string().min(1, t("server.schedulerForm.frequencyRequired")),
-      custom_expression: z.string().optional(),
-    })
-    .refine(
-      (data) => {
-        if (data.frequency === "custom") {
-          return !!data.custom_expression;
-        }
-        return true;
-      },
-      {
-        message: t("server.schedulerForm.customRequired"),
-        path: ["custom_expression"],
-      },
-    );
+const effectiveExpression = computed(() =>
+  frequency.value === "custom"
+    ? customExpression.value.trim()
+    : frequency.value,
+);
 
 const canSubmit = computed(() => {
-  if (isLoading.value) return false;
-  if (command.value.trim().length === 0) return false;
-  if (user.value.length === 0) return false;
   if (
-    frequency.value === "custom" &&
-    customExpression.value.trim().length === 0
+    !canEdit.value ||
+    isLoading.value ||
+    !user.value.trim() ||
+    !effectiveExpression.value
   )
     return false;
-  return true;
+  if (source.value === "command") return !!command.value.trim();
+  if (source.value === "inline_script") return !!scriptContent.value.trim();
+  return (
+    !!selectedScriptId.value &&
+    (preservesSnapshot.value || !!selectedScript.value)
+  );
 });
 
 const resetForm = () => {
   command.value = props.cron?.command || "";
   user.value = props.cron?.user || defaultUser.value;
-  frequency.value =
-    props.cron?.frequency === "custom"
-      ? "custom"
-      : props.cron?.expression || "* * * * *";
-  customExpression.value =
-    props.cron?.frequency === "custom" ? props.cron?.expression || "" : "";
+  source.value =
+    props.cron?.source ||
+    (props.cron?.script_id || props.scriptId
+      ? "saved_script"
+      : props.cron?.script_content
+        ? "inline_script"
+        : "command");
+  selectedScriptId.value = props.cron?.script_id || props.scriptId || "";
+  scriptContent.value = props.cron?.script_content || "";
+  useLatestVersion.value = false;
+  const expression = props.cron?.expression || "* * * * *";
+  frequency.value = Object.hasOwn(frequencies.value, expression)
+    ? expression
+    : "custom";
+  customExpression.value = frequency.value === "custom" ? expression : "";
   errors.value = {};
+};
+
+const selectScript = (value: unknown) => {
+  selectedScriptId.value = String(value);
+  useLatestVersion.value = false;
+  const script = scripts.value.find(
+    (item) => item.id === selectedScriptId.value,
+  );
+  if (script) {
+    user.value =
+      script.run_as === "root"
+        ? "root"
+        : props.server.users?.local || defaultUser.value;
+  }
+};
+
+const editSnapshot = () => {
+  scriptContent.value = savedContent.value;
+  source.value = "inline_script";
 };
 
 const validate = () => {
-  const result = getSchema().safeParse({
-    command: command.value.trim(),
-    user: user.value,
-    frequency: frequency.value,
-    custom_expression: customExpression.value.trim() || undefined,
-  });
-  if (!result.success) {
-    const fieldErrors = result.error.flatten().fieldErrors;
-    errors.value = {
-      command: fieldErrors.command?.[0] || "",
-      user: fieldErrors.user?.[0] || "",
-      custom_expression: fieldErrors.custom_expression?.[0] || "",
-    };
-    return null;
-  }
-  errors.value = {};
-  return result.data;
+  const nextErrors: Record<string, string> = {};
+  if (!user.value.trim())
+    nextErrors.user = t("server.schedulerForm.userRequired");
+  if (!effectiveExpression.value)
+    nextErrors.custom_expression = t("server.schedulerForm.customRequired");
+  if (source.value === "command" && !command.value.trim())
+    nextErrors.command = t("server.schedulerForm.commandRequired");
+  if (
+    source.value === "saved_script" &&
+    (!selectedScriptId.value ||
+      (!preservesSnapshot.value && !selectedScript.value))
+  )
+    nextErrors.script_id = t("server.schedulerForm.scriptRequired");
+  if (source.value === "inline_script" && !scriptContent.value.trim())
+    nextErrors.script_content = t("server.schedulerForm.contentRequired");
+  errors.value = nextErrors;
+  return Object.keys(nextErrors).length === 0;
 };
 
 const onSubmit = async () => {
-  const data = validate();
-  if (!data) return;
+  if (!canEdit.value || isLoading.value || !validate()) return;
 
   if (!confirmationDialog.value) return;
 
@@ -177,25 +236,21 @@ const onSubmit = async () => {
     toast.info(t("server.common.cancelled"));
     return;
   }
+  if (!canEdit.value) return;
 
   isLoading.value = true;
   try {
-    // The radio group's `frequency` value is the actual cron string
-    // for presets (e.g. "0 * * * *" for Hourly) or the literal
-    // "custom" sentinel — and the backend's CreateCronRequest /
-    // UpdateCronRequest expect the cron string under `expression`,
-    // not `frequency`. Sending `frequency` directly produced a 422
-    // {"errors":{"expression":["This field is required"]}} on every
-    // Create attempt, which the UI toasted as a generic failure.
-    const expression =
-      data.frequency === "custom"
-        ? (data.custom_expression || "").trim()
-        : data.frequency;
     const payload: Record<string, unknown> = {
-      command: data.command,
-      user: data.user,
-      expression,
+      user: user.value,
+      expression: effectiveExpression.value,
     };
+    if (source.value === "command") payload.command = command.value.trim();
+    if (source.value === "inline_script")
+      payload.script_content = scriptContent.value;
+    // A schedule-only edit must keep the installed copy, even if the library
+    // script was edited or deleted since the cron job was created.
+    if (source.value === "saved_script" && !preservesSnapshot.value)
+      payload.script_id = selectedScriptId.value;
     if (props.cron) {
       await $api(`/servers/${serverId.value}/crons/${props.cron.id}`, {
         // Backend route is `Put`, not `Patch` (see
@@ -218,23 +273,38 @@ const onSubmit = async () => {
     open.value = false;
     resetForm();
   } catch (error: unknown) {
-    const err = error as { data?: { message?: string } };
+    const err = error as {
+      data?: { message?: string; errors?: Record<string, string[]> };
+    };
+    if (err.data?.errors) {
+      errors.value = Object.fromEntries(
+        Object.entries(err.data.errors).map(([field, messages]) => [
+          field,
+          messages[0] || "",
+        ]),
+      );
+    }
     toast.error(err.data?.message || t("server.common.errorOccurred"));
   } finally {
     isLoading.value = false;
   }
 };
 
-watch(open, (isOpen) => {
-  if (isOpen) {
-    resetForm();
-  }
-});
+watch(
+  open,
+  (isOpen) => {
+    if (isOpen) {
+      resetForm();
+      void loadScripts();
+    }
+  },
+  { immediate: true },
+);
 </script>
 
 <template>
   <Dialog v-model:open="open">
-    <DialogTrigger as-child>
+    <DialogTrigger v-if="!hideTrigger && canEdit" as-child>
       <Button>
         <Icon name="lucide:plus-circle" class="mr-2 h-4 w-4" />
         {{
@@ -244,7 +314,7 @@ watch(open, (isOpen) => {
         }}
       </Button>
     </DialogTrigger>
-    <DialogContent class="sm:max-w-3xl">
+    <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
       <SharedConfirmationDialog ref="confirmationDialog" />
       <DialogHeader>
         <DialogTitle>{{
@@ -262,6 +332,24 @@ watch(open, (isOpen) => {
       </DialogHeader>
       <form class="grid w-full gap-4" @submit.prevent="onSubmit">
         <div class="space-y-2">
+          <Label>{{ t("server.schedulerForm.source") }}</Label>
+          <RadioGroup v-model="source" class="grid gap-2 sm:grid-cols-3">
+            <label
+              v-for="kind in [
+                'command',
+                'saved_script',
+                'inline_script',
+              ] as const"
+              :key="kind"
+              class="flex cursor-pointer items-center gap-2 rounded-md border p-3 text-sm"
+              :class="{ 'border-primary bg-primary/5': source === kind }"
+            >
+              <RadioGroupItem :value="kind" />
+              {{ t(`server.schedulerForm.sources.${kind}`) }}
+            </label>
+          </RadioGroup>
+        </div>
+        <div v-if="source === 'command'" class="space-y-2">
           <Label for="command">{{ t("server.schedulerForm.command") }}</Label>
           <Input
             id="command"
@@ -270,6 +358,123 @@ watch(open, (isOpen) => {
           />
           <p v-if="errors.command" class="text-sm text-destructive">
             {{ errors.command }}
+          </p>
+        </div>
+
+        <div v-if="source === 'saved_script'" class="space-y-2">
+          <Label>{{ t("server.schedulerForm.savedScript") }}</Label>
+          <div
+            v-if="scriptsLoadFailed"
+            class="flex items-center justify-between gap-2 rounded-md border p-3 text-sm"
+            role="alert"
+          >
+            <p>{{ t("server.schedulerForm.scriptsLoadFailed") }}</p>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              @click="loadScripts"
+              >{{ t("server.schedulerForm.retry") }}</Button
+            >
+          </div>
+          <Select
+            :model-value="selectedScriptId"
+            :disabled="isLoadingScripts"
+            @update:model-value="selectScript"
+          >
+            <SelectTrigger :aria-label="t('server.schedulerForm.savedScript')">
+              <SelectValue
+                :placeholder="
+                  t(
+                    isLoadingScripts
+                      ? 'server.schedulerForm.loadingScripts'
+                      : 'server.schedulerForm.chooseScript',
+                  )
+                "
+              />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem
+                v-if="missingOriginalScript && cron?.script_id"
+                :value="cron.script_id"
+              >
+                {{ cron.script_name || t("server.schedulerForm.savedCopy") }}
+              </SelectItem>
+              <SelectItem
+                v-for="script in scripts"
+                :key="script.id"
+                :value="script.id"
+                >{{ script.name }}</SelectItem
+              >
+            </SelectContent>
+          </Select>
+          <p
+            v-if="
+              !isLoadingScripts &&
+              !scriptsLoadFailed &&
+              scripts.length === 0 &&
+              !cron?.script_id
+            "
+            class="text-sm text-muted-foreground"
+          >
+            {{ t("server.schedulerForm.noScripts") }}
+          </p>
+          <p v-if="errors.script_id" class="text-sm text-destructive">
+            {{ errors.script_id }}
+          </p>
+          <template v-if="savedContent">
+            <SharedCodeEditor
+              :model-value="savedContent"
+              language="shell"
+              readonly
+              :aria-label="t('server.schedulerForm.preview')"
+              :fold-gutter="false"
+              class="h-40"
+            />
+            <p class="text-xs text-muted-foreground">
+              {{
+                t(
+                  preservesSnapshot
+                    ? "server.schedulerForm.savedCopyHint"
+                    : "server.schedulerForm.snapshotHint",
+                )
+              }}
+            </p>
+            <div class="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                @click="editSnapshot"
+                >{{ t("server.schedulerForm.editCopy") }}</Button
+              >
+              <Button
+                v-if="preservesSnapshot && selectedScript"
+                type="button"
+                size="sm"
+                variant="ghost"
+                @click="useLatestVersion = true"
+                >{{ t("server.schedulerForm.useLatest") }}</Button
+              >
+            </div>
+          </template>
+        </div>
+
+        <div v-if="source === 'inline_script'" class="space-y-2">
+          <Label>{{ t("server.schedulerForm.scriptContent") }}</Label>
+          <SharedCodeEditor
+            v-model="scriptContent"
+            language="shell"
+            :aria-label="t('server.schedulerForm.scriptContent')"
+            :fold-gutter="false"
+            placeholder="#!/bin/bash&#10;set -e&#10;&#10;# Your scheduled task"
+            class="h-56"
+          />
+          <p class="text-xs text-muted-foreground">
+            {{ t("server.schedulerForm.inlineHint") }}
+          </p>
+          <p v-if="errors.script_content" class="text-sm text-destructive">
+            {{ errors.script_content }}
           </p>
         </div>
 
@@ -324,7 +529,20 @@ watch(open, (isOpen) => {
           </p>
         </div>
 
+        <p class="text-xs text-muted-foreground">
+          {{ t("server.schedulerForm.timeZoneHint") }}
+        </p>
+        <p v-if="errors.expression" class="text-sm text-destructive">
+          {{ errors.expression }}
+        </p>
         <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            :disabled="isLoading"
+            @click="open = false"
+            >{{ t("server.common.cancel") }}</Button
+          >
           <Button type="submit" :disabled="!canSubmit">
             <Icon
               v-if="isLoading"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { parseAnsi } from "~/utils/ansi";
 import { toast } from "vue-sonner";
 import { Button } from "~/components/ui/button";
 import {
@@ -45,69 +46,93 @@ const activeServerId = ref<string>("");
 const isLoading = ref(true);
 const outputRefs = ref<Map<string, string>>(new Map());
 
-// Fetch initial executions for the batch and connect WebSockets
-const initializeExecutions = async () => {
+let pollTimer: ReturnType<typeof setTimeout> | undefined;
+let generation = 0;
+const connectedExecutions = new Set<number>();
+const loadFailed = ref(false);
+
+// REST snapshots recover missed socket messages and disconnected browsers.
+const refreshExecutions = async (currentGeneration: number) => {
   try {
     const response = await $api<{ data: Execution[] }>(
       `/scripts/${props.scriptId}/executions`,
-      {
-        params: { batch_id: props.batchId },
-      },
+      { params: { batch_id: props.batchId } },
     );
-
-    executions.value.clear();
-    outputRefs.value.clear();
-
-    for (const exec of response.data) {
+    if (!open.value || currentGeneration !== generation) return;
+    loadFailed.value = false;
+    for (const exec of response.data.filter(
+      (item) => item.batch_id === props.batchId,
+    )) {
+      const previous = executions.value.get(exec.server_id);
+      const terminal = exec.status === "finished" || exec.status === "failed";
+      if (
+        !terminal &&
+        (previous?.status === "finished" || previous?.status === "failed")
+      )
+        continue;
       executions.value.set(exec.server_id, exec);
-      outputRefs.value.set(exec.server_id, exec.output || "");
-
-      // Connect WebSocket for executions that are pending or running
-      if (exec.status === "pending" || exec.status === "running") {
-        connectExecution(
-          exec.id,
-          exec.server_id,
-          exec.server_name,
-          // onOutput callback
-          (output) => {
-            const currentOutput = outputRefs.value.get(exec.server_id) || "";
-            outputRefs.value.set(exec.server_id, currentOutput + output);
-
-            const existingExec = executions.value.get(exec.server_id);
-            if (existingExec) {
-              existingExec.output = outputRefs.value.get(exec.server_id) || "";
-              existingExec.status = "running";
-              executions.value.set(exec.server_id, { ...existingExec });
-            }
-          },
-          // onStatusChange callback
-          (status, exitCode) => {
-            const existingExec = executions.value.get(exec.server_id);
-            if (existingExec) {
-              existingExec.status = status as
-                | "pending"
-                | "running"
-                | "finished"
-                | "failed";
-              if (exitCode !== undefined) {
-                existingExec.exit_code = exitCode;
+      const output = outputRefs.value.get(exec.server_id) || "";
+      if (terminal || (exec.output || "").length >= output.length) {
+        outputRefs.value.set(exec.server_id, exec.output || "");
+      }
+      if (!terminal && !connectedExecutions.has(exec.id)) {
+        connectedExecutions.add(exec.id);
+        try {
+          connectExecution(
+            exec.id,
+            exec.server_id,
+            exec.server_name,
+            (transcript) => {
+              if (!open.value || currentGeneration !== generation) return;
+              if (
+                transcript.length >=
+                (outputRefs.value.get(exec.server_id)?.length || 0)
+              ) {
+                outputRefs.value.set(exec.server_id, transcript);
               }
-              existingExec.finished_at = new Date().toISOString();
-              executions.value.set(exec.server_id, { ...existingExec });
-            }
-          },
-        );
+            },
+            (status, exitCode) => {
+              if (!open.value || currentGeneration !== generation) return;
+              const current = executions.value.get(exec.server_id);
+              if (!current) return;
+              if (
+                (current.status === "finished" ||
+                  current.status === "failed") &&
+                (status === "pending" || status === "running")
+              )
+                return;
+              current.status = status as Execution["status"];
+              if (exitCode !== undefined) current.exit_code = exitCode;
+              if (status === "finished" || status === "failed")
+                current.finished_at = new Date().toISOString();
+              executions.value.set(exec.server_id, { ...current });
+            },
+          );
+        } catch {
+          /* REST polling still observes the worker. */
+        }
       }
     }
-
-    // Set first server as active
-    if (props.serverIds.length > 0 && !activeServerId.value) {
-      activeServerId.value = props.serverIds[0];
-    }
   } catch {
-    toast.error(t("operations.scripts.monitor.loadError"));
+    if (currentGeneration === generation) loadFailed.value = true;
   } finally {
-    isLoading.value = false;
+    if (currentGeneration === generation && open.value) {
+      isLoading.value = false;
+      // One final REST snapshot is required after the socket reports completion.
+      const persistedComplete =
+        !loadFailed.value &&
+        executions.value.size > 0 &&
+        [...executions.value.values()].every(
+          (exec) =>
+            (exec.status === "finished" || exec.status === "failed") &&
+            (exec.output || "") === getOutput(exec.server_id),
+        );
+      if (!persistedComplete)
+        pollTimer = setTimeout(
+          () => refreshExecutions(currentGeneration),
+          2000,
+        );
+    }
   }
 };
 
@@ -123,60 +148,6 @@ const getOutput = (serverId: string) => {
     executions.value.get(serverId)?.output ||
     ""
   );
-};
-
-// Parse ANSI codes for colored output
-const parseAnsi = (text: string) => {
-  const ansiColors: Record<string, string> = {
-    "30": "color: #000",
-    "31": "color: #e74c3c",
-    "32": "color: #2ecc71",
-    "33": "color: #f39c12",
-    "34": "color: #3498db",
-    "35": "color: #9b59b6",
-    "36": "color: #1abc9c",
-    "37": "color: #ecf0f1",
-    "90": "color: #7f8c8d",
-    "91": "color: #e74c3c",
-    "92": "color: #2ecc71",
-    "93": "color: #f1c40f",
-    "94": "color: #3498db",
-    "95": "color: #9b59b6",
-    "96": "color: #1abc9c",
-    "97": "color: #fff",
-  };
-
-  const parts: { text: string; style: string }[] = [];
-  let currentStyle = "";
-  let lastIndex = 0;
-  const ansiRegex = /\x1b\[([0-9;]*)m/g;
-  let match;
-
-  while ((match = ansiRegex.exec(text)) !== null) {
-    if (match.index > lastIndex) {
-      parts.push({
-        text: text.slice(lastIndex, match.index),
-        style: currentStyle,
-      });
-    }
-    const codes = match[1].split(";");
-    for (const code of codes) {
-      if (code === "0" || code === "") {
-        currentStyle = "";
-      } else if (code === "1") {
-        currentStyle += "font-weight: bold;";
-      } else if (ansiColors[code]) {
-        currentStyle += ansiColors[code] + ";";
-      }
-    }
-    lastIndex = match.index + match[0].length;
-  }
-
-  if (lastIndex < text.length) {
-    parts.push({ text: text.slice(lastIndex), style: currentStyle });
-  }
-
-  return parts;
 };
 
 const getStatusBadge = (status: string) => {
@@ -242,16 +213,28 @@ const handleCopy = async (serverId: string) => {
   }
 };
 
-watch(open, (isOpen) => {
-  if (isOpen) {
-    isLoading.value = true;
-    activeServerId.value = props.serverIds[0] || "";
-    initializeExecutions();
-  } else {
-    // Disconnect all WebSockets when closing
-    disconnectAll();
-  }
-});
+const stopObserving = () => {
+  generation++;
+  clearTimeout(pollTimer);
+  disconnectAll();
+  connectedExecutions.clear();
+};
+watch(
+  open,
+  (isOpen) => {
+    stopObserving();
+    if (isOpen) {
+      isLoading.value = true;
+      loadFailed.value = false;
+      executions.value.clear();
+      outputRefs.value.clear();
+      activeServerId.value = props.serverIds[0] || "";
+      void refreshExecutions(generation);
+    }
+  },
+  { immediate: true },
+);
+onUnmounted(stopObserving);
 </script>
 
 <template>
@@ -264,7 +247,16 @@ watch(open, (isOpen) => {
         <div class="flex items-center justify-between">
           <SheetTitle>{{ scriptName }}</SheetTitle>
           <div class="flex items-center gap-2">
-            <Badge v-if="allCompleted" variant="success">
+            <Badge
+              v-if="allCompleted"
+              :variant="
+                [...executions.values()].some(
+                  (execution) => execution.status === 'failed',
+                )
+                  ? 'destructive'
+                  : 'success'
+              "
+            >
               {{ t("operations.scripts.common.status.complete") }}
             </Badge>
             <Badge v-else variant="secondary" class="animate-pulse">
@@ -274,6 +266,12 @@ watch(open, (isOpen) => {
         </div>
       </SheetHeader>
 
+      <p class="mb-3 text-xs text-muted-foreground">
+        {{ t("operations.scripts.monitor.backgroundHint") }}
+      </p>
+      <p v-if="loadFailed" role="status" class="mb-3 text-sm text-amber-600">
+        {{ t("operations.scripts.monitor.retrying") }}
+      </p>
       <div v-if="isLoading" class="flex flex-1 items-center justify-center">
         <Icon
           name="lucide:loader-2"

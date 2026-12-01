@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { parseAnsi } from "~/utils/ansi";
 import { toast } from "vue-sonner";
 import { Button } from "~/components/ui/button";
 import {
@@ -32,6 +33,7 @@ interface Script {
 
 interface Props {
   script: Script;
+  serverId?: string;
 }
 
 const props = defineProps<Props>();
@@ -41,19 +43,46 @@ const { t } = useI18n();
 const executions = ref<Execution[]>([]);
 const isLoading = ref(true);
 const selectedExecution = ref<Execution | null>(null);
-const showOutput = ref(false);
+const selectedId = ref<number | null>(null);
+const loadFailed = ref(false);
+let pollTimer: ReturnType<typeof setTimeout> | undefined;
+let generation = 0;
 
-const fetchExecutions = async () => {
-  isLoading.value = true;
+const fetchExecutions = async (currentGeneration = generation) => {
+  const id = selectedId.value;
   try {
-    const response = await $api<{ data: Execution[] }>(
-      `/scripts/${props.script.id}/executions`,
-    );
-    executions.value = response.data;
+    const current = () => open.value && currentGeneration === generation;
+    if (id !== null) {
+      const response = await $api<{ data: Execution }>(
+        `/script-executions/${id}`,
+      );
+      if (current()) selectedExecution.value = response.data;
+    } else {
+      const response = await $api<{ data: Execution[] }>(
+        `/scripts/${props.script.id}/executions`,
+        { params: { summary: true, server_id: props.serverId } },
+      );
+      if (current()) executions.value = response.data;
+    }
+    if (current()) loadFailed.value = false;
   } catch {
-    toast.error(t("operations.scripts.history.loadError"));
+    if (currentGeneration === generation) loadFailed.value = true;
   } finally {
-    isLoading.value = false;
+    if (currentGeneration === generation && open.value) {
+      isLoading.value = false;
+      const visible = selectedExecution.value
+        ? [selectedExecution.value]
+        : executions.value;
+      if (
+        !loadFailed.value &&
+        visible.some(
+          (execution) =>
+            execution.status === "pending" || execution.status === "running",
+        )
+      ) {
+        pollTimer = setTimeout(() => fetchExecutions(currentGeneration), 3000);
+      }
+    }
   }
 };
 
@@ -84,65 +113,6 @@ const getStatusBadge = (status: string) => {
   }
 };
 
-const viewOutput = (execution: Execution) => {
-  selectedExecution.value = execution;
-  showOutput.value = true;
-};
-
-// Parse ANSI codes for colored output
-const parseAnsi = (text: string) => {
-  const ansiColors: Record<string, string> = {
-    "30": "color: #000",
-    "31": "color: #e74c3c",
-    "32": "color: #2ecc71",
-    "33": "color: #f39c12",
-    "34": "color: #3498db",
-    "35": "color: #9b59b6",
-    "36": "color: #1abc9c",
-    "37": "color: #ecf0f1",
-    "90": "color: #7f8c8d",
-    "91": "color: #e74c3c",
-    "92": "color: #2ecc71",
-    "93": "color: #f1c40f",
-    "94": "color: #3498db",
-    "95": "color: #9b59b6",
-    "96": "color: #1abc9c",
-    "97": "color: #fff",
-  };
-
-  const parts: { text: string; style: string }[] = [];
-  let currentStyle = "";
-  let lastIndex = 0;
-  const ansiRegex = /\x1b\[([0-9;]*)m/g;
-  let match;
-
-  while ((match = ansiRegex.exec(text)) !== null) {
-    if (match.index > lastIndex) {
-      parts.push({
-        text: text.slice(lastIndex, match.index),
-        style: currentStyle,
-      });
-    }
-    const codes = match[1].split(";");
-    for (const code of codes) {
-      if (code === "0" || code === "") {
-        currentStyle = "";
-      } else if (code === "1") {
-        currentStyle += "font-weight: bold;";
-      } else if (ansiColors[code]) {
-        currentStyle += ansiColors[code] + ";";
-      }
-    }
-    lastIndex = match.index + match[0].length;
-  }
-
-  if (lastIndex < text.length) {
-    parts.push({ text: text.slice(lastIndex), style: currentStyle });
-  }
-
-  return parts;
-};
-
 const handleCopy = async () => {
   if (!selectedExecution.value) return;
   try {
@@ -158,17 +128,26 @@ const handleCopy = async () => {
 };
 
 watch(
-  open,
-  (isOpen) => {
+  [open, selectedId, () => props.script.id, () => props.serverId],
+  ([isOpen]) => {
+    generation++;
+    clearTimeout(pollTimer);
+    selectedExecution.value = null;
+    loadFailed.value = false;
     if (isOpen) {
-      fetchExecutions();
+      isLoading.value = true;
+      void fetchExecutions();
     } else {
-      showOutput.value = false;
-      selectedExecution.value = null;
+      selectedId.value = null;
+      executions.value = [];
     }
   },
   { immediate: true },
 );
+onUnmounted(() => {
+  generation++;
+  clearTimeout(pollTimer);
+});
 </script>
 
 <template>
@@ -180,11 +159,11 @@ watch(
       <SheetHeader class="flex-shrink-0 pb-4">
         <div class="flex items-center justify-between">
           <SheetTitle>
-            <template v-if="showOutput && selectedExecution">
+            <template v-if="selectedId !== null">
               <button
                 class="mr-2 inline-flex items-center text-muted-foreground hover:text-foreground"
                 :aria-label="t('operations.scripts.history.backToHistoryAria')"
-                @click="showOutput = false"
+                @click="selectedId = null"
               >
                 <Icon name="lucide:arrow-left" class="h-4 w-4" />
               </button>
@@ -204,8 +183,27 @@ watch(
         />
       </div>
 
+      <div
+        v-else-if="loadFailed"
+        role="status"
+        class="flex flex-1 flex-col items-center justify-center gap-3"
+      >
+        <p class="text-sm text-muted-foreground">
+          {{ t("operations.scripts.history.loadError") }}
+        </p>
+        <Button
+          variant="outline"
+          size="sm"
+          @click="
+            isLoading = true;
+            fetchExecutions();
+          "
+          >{{ t("operations.scripts.common.retry") }}</Button
+        >
+      </div>
+
       <!-- Output view -->
-      <template v-else-if="showOutput && selectedExecution">
+      <template v-else-if="selectedExecution">
         <div class="flex min-h-0 flex-1 flex-col gap-2">
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-2">
@@ -218,7 +216,10 @@ watch(
                 {{ selectedExecution.server_name }}
               </span>
               <span
-                v-if="selectedExecution.exit_code !== null"
+                v-if="
+                  selectedExecution.exit_code !== null &&
+                  selectedExecution.exit_code !== undefined
+                "
                 class="text-xs text-muted-foreground"
               >
                 {{
@@ -261,11 +262,12 @@ watch(
 
         <ScrollArea v-else class="flex-1">
           <div class="space-y-2">
-            <div
+            <button
+              type="button"
               v-for="execution in executions"
               :key="execution.id"
-              class="flex cursor-pointer items-center justify-between rounded-lg border p-3 transition-colors hover:bg-muted/50"
-              @click="viewOutput(execution)"
+              class="flex w-full cursor-pointer items-center justify-between text-left rounded-lg border p-3 transition-colors hover:bg-muted/50"
+              @click="selectedId = execution.id"
             >
               <div class="flex items-center gap-3">
                 <Badge :variant="getStatusBadge(execution.status).variant">
@@ -274,13 +276,18 @@ watch(
                 <div>
                   <p class="text-sm font-medium">{{ execution.server_name }}</p>
                   <p class="text-xs text-muted-foreground">
-                    <SharedDateTooltip :date="execution.started_at" />
+                    <SharedDateTooltip
+                      :date="execution.started_at || execution.created_at"
+                    />
                   </p>
                 </div>
               </div>
               <div class="flex items-center gap-2">
                 <span
-                  v-if="execution.exit_code !== null"
+                  v-if="
+                    execution.exit_code !== null &&
+                    execution.exit_code !== undefined
+                  "
                   class="text-xs text-muted-foreground"
                 >
                   {{
@@ -294,7 +301,7 @@ watch(
                   class="h-4 w-4 text-muted-foreground"
                 />
               </div>
-            </div>
+            </button>
           </div>
         </ScrollArea>
       </template>

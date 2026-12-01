@@ -155,7 +155,10 @@
           "finished": "Finished",
           "failed": "Failed",
           "complete": "Complete"
-        }
+        },
+        "retry": "Try again",
+        "team": "Team script",
+        "personal": "Personal script"
       },
       "create": {
         "button": "Create Script",
@@ -203,7 +206,17 @@
         "deleteConfirmationTitle": "Delete Script",
         "deleteDescription": "Are you sure you want to delete \"{name}\"? This action cannot be undone.",
         "deleted": "Script deleted",
-        "deleteError": "Failed to delete script"
+        "deleteError": "Failed to delete script",
+        "description": "Keep reusable Bash scripts here, then run them on servers, use them during setup, or schedule recurring work.",
+        "manualTitle": "Run when needed",
+        "manualHint": "Choose one or more connected servers and follow the output.",
+        "provisionTitle": "Use during setup",
+        "provisionHint": "Select scripts when creating a server to install extra software after provisioning.",
+        "scheduleTitle": "Run on a schedule",
+        "scheduleHint": "Open a server’s Cron Jobs to schedule a saved script or write an inline script.",
+        "search": "Search scripts…",
+        "noMatches": "No matching scripts",
+        "searchHint": "Try a different script name."
       },
       "run": {
         "title": "Run Script",
@@ -213,7 +226,7 @@
         "selectServerAria": "Select {name}",
         "selectAll": "Select All",
         "deselectAll": "Deselect All",
-        "noServers": "No connected servers available",
+        "noServers": "No connected, fully provisioned servers are available",
         "selectedOne": "{count} server selected",
         "selectedMany": "{count} servers selected",
         "runOnOne": "Run on {count} Server",
@@ -223,7 +236,8 @@
         "startedOne": "Script \"{name}\" started on {count} server",
         "startedMany": "Script \"{name}\" started on {count} servers",
         "runError": "Failed to run script",
-        "customProvider": "Custom"
+        "customProvider": "Custom",
+        "searchServers": "Search servers by name or IP…"
       },
       "history": {
         "title": "{name} - History",
@@ -240,7 +254,18 @@
         "loadError": "Failed to load execution status",
         "exitCode": "Exit code: {code}",
         "copied": "Copied to clipboard",
-        "copyError": "Failed to copy"
+        "copyError": "Failed to copy",
+        "backgroundHint": "Scripts continue in the background when you close this view. You can check their output in History.",
+        "retrying": "Connection interrupted. Retrying the saved execution status…"
+      },
+      "server": {
+        "title": "Scripts",
+        "description": "Run scripts on {name}, or schedule them as cron jobs.",
+        "libraryHint": "New scripts are saved in your script library and can be reused on other servers. Creating a script opens a run confirmation.",
+        "openLibrary": "Open script library",
+        "disconnected": "Wait until this server is fully provisioned, running, and connected before running or scheduling scripts.",
+        "empty": "Create a script to get started, or add one from your script library.",
+        "schedule": "Schedule"
       }
     }
   }
