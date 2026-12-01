@@ -2,6 +2,7 @@ import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { computed } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import History from "~/components/overview/History.vue";
+import type { Deployment } from "~/types";
 import type { DockerDeployment } from "~/services/dockerService";
 import { createI18nStub } from "../helpers/i18n";
 
@@ -67,4 +68,48 @@ describe("Docker overview history", () => {
       expect(wrapper.findAll("tbody tr")).toHaveLength(2);
     },
   );
+});
+
+describe("native overview history", () => {
+  it("shows a repeat deployment as deploying and spins only while it runs", async () => {
+    const records = [
+      {
+        id: "current",
+        site_id: "site",
+        status: "installing",
+        created_at: "2026-11-30T14:32:00Z",
+      },
+      {
+        id: "previous",
+        site_id: "site",
+        status: "finished",
+        created_at: "2026-11-28T09:00:00Z",
+      },
+    ] as Deployment[];
+    const wrapper = mount(History, {
+      props: { records, serverId: "server" },
+      global: {
+        stubs: { Icon: true, NuxtLink: true, SiteDeploymentLogs: true },
+      },
+    });
+
+    expect(wrapper.text().match(/Deploying/g)).toHaveLength(2);
+    expect(wrapper.text()).not.toContain("Installing");
+    const spinners = wrapper.findAll('[name="lucide:loader-circle"]');
+    expect(spinners).toHaveLength(2);
+    expect(
+      spinners.every((icon) =>
+        icon.classes().includes("motion-safe:animate-spin"),
+      ),
+    ).toBe(true);
+    expect(wrapper.get('[name="lucide:circle-check"]').classes()).not.toContain(
+      "motion-safe:animate-spin",
+    );
+
+    await wrapper.setProps({
+      records: records.map((record) => ({ ...record, status: "finished" })),
+    });
+    expect(wrapper.find('[name="lucide:loader-circle"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain("Current deployment");
+  });
 });
