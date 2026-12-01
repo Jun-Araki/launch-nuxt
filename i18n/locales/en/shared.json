@@ -51,7 +51,7 @@
       "add": "Add",
       "emptyTitle": "No environment variables yet",
       "actions": "Actions",
-      "unmaskTitle": "Stop masking this value (it will be visible to your team)",
+      "unmaskTitle": "Stop masking this value (it will be visible to your organisation)",
       "maskTitle": "Mask this value (treat it as a secret)",
       "secret": "secret",
       "plain": "plain",

@@ -26,7 +26,7 @@
       "exit": "Exit"
     },
     "permissions": {
-      "denied": "You don't have permission for this action. Ask a team owner for access.",
+      "denied": "You don't have permission for this action. Ask an organisation owner for access.",
       "readOnly": "Spectate is read-only. Exit Spectate to make changes."
     },
     "ui": {
@@ -50,11 +50,11 @@
     "siteLogsFor": "Site logs for {name}",
     "serverLogsFor": "Server logs for {name}",
     "teams": {
-      "new": "New team",
-      "loadFailed": "Failed to load teams",
-      "switchFailed": "Failed to switch team",
+      "new": "New organisation",
+      "loadFailed": "Failed to load organisations",
+      "switchFailed": "Failed to switch organisation",
       "switched": "Switched to {team}",
-      "defaultName": "team",
+      "defaultName": "organisation",
       "personal": "Personal",
       "owned": "Owned",
       "joined": "Joined"
@@ -271,6 +271,15 @@
       "rebuild": "Rebuild",
       "viewLogs": "View logs",
       "viewYaml": "View YAML"
+    },
+    "organisations": {
+      "switch": "Switch organisation",
+      "label": "Organisation",
+      "select": "Select organisation",
+      "yours": "Your organisations",
+      "manage": "Manage organisation",
+      "retry": "Retry",
+      "switching": "Switching organisation…"
     }
   }
 }

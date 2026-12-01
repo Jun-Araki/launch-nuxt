@@ -26,7 +26,7 @@
       "exit": "終了"
     },
     "permissions": {
-      "denied": "この操作を行う権限がありません。チームオーナーにアクセス権の変更を依頼してください。",
+      "denied": "この操作を行う権限がありません。組織オーナーにアクセス権の変更を依頼してください。",
       "readOnly": "閲覧モードは読み取り専用です。変更するには閲覧モードを終了してください。"
     },
     "ui": {
@@ -50,11 +50,11 @@
     "siteLogsFor": "{name}のサイトログ",
     "serverLogsFor": "{name}のサーバーログ",
     "teams": {
-      "new": "新しいチーム",
-      "loadFailed": "チームを読み込めませんでした",
-      "switchFailed": "チームを切り替えられませんでした",
+      "new": "新しい組織",
+      "loadFailed": "組織を読み込めませんでした",
+      "switchFailed": "組織を切り替えられませんでした",
       "switched": "{team}に切り替えました",
-      "defaultName": "チーム",
+      "defaultName": "組織",
       "personal": "個人用",
       "owned": "所有",
       "joined": "参加中"
@@ -271,6 +271,15 @@
       "rebuild": "再ビルド",
       "viewLogs": "ログを表示",
       "viewYaml": "YAMLを表示"
+    },
+    "organisations": {
+      "switch": "組織を切り替え",
+      "label": "組織",
+      "select": "組織を選択",
+      "yours": "参加中の組織",
+      "manage": "組織を管理",
+      "retry": "再試行",
+      "switching": "組織を切り替え中…"
     }
   }
 }

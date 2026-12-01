@@ -24,7 +24,7 @@ const user = ref({
   current_team_id: "personal",
   role: "owner" as TeamRole | undefined,
 });
-const states = new Map<string, ReturnType<typeof ref<number | boolean>>>();
+const states = new Map<string, ReturnType<typeof ref>>();
 const teams = [
   {
     id: "personal",
@@ -82,6 +82,7 @@ const mountSwitcher = () =>
     global: {
       stubs: {
         Icon: true,
+        SharedOrganisationAvatar: true,
         Check: true,
         Plus: true,
         DropdownMenuGroup: { template: "<div><slot /></div>" },
@@ -177,9 +178,12 @@ describe("team switcher", () => {
     expect(mocks.fetchUser).toHaveBeenCalled();
     expect(mocks.reconnect).toHaveBeenCalled();
     expect(
-      [...states.values()]
-        .filter((state) => typeof state.value === "number")
-        .map((state) => state.value),
+      [
+        "serversRefreshKey",
+        "dashboardRefreshKey",
+        "scriptsRefreshKey",
+        "dnsRefreshKey",
+      ].map((key) => states.get(key)?.value),
     ).toEqual([1, 1, 1, 1]);
     expect(mocks.navigateTo).toHaveBeenCalledWith("/dashboard");
     expect(mocks.success).toHaveBeenCalledWith("Switched to Launch");
@@ -339,6 +343,30 @@ describe("team switcher", () => {
     wrapper.unmount();
   });
 
+  it("keeps the switch lock when the dropdown unmounts and reopens", async () => {
+    const first = mountSwitcher();
+    await flushPromises();
+    let resolveSwitch!: (value: unknown) => void;
+    mocks.api.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSwitch = resolve;
+        }),
+    );
+    const pending = setupState(first).switchTeam("01TEAM123456");
+    first.unmount();
+    const second = mountSwitcher();
+    await flushPromises();
+    await setupState(second).switchTeam("another-team");
+    expect(
+      mocks.api.mock.calls.filter(([, options]) => options?.method === "POST"),
+    ).toHaveLength(1);
+    resolveSwitch({ data: null });
+    await pending;
+    expect(states.get("teams.switching")?.value).toBe(false);
+    second.unmount();
+  });
+
   it("does not switch the already active team", async () => {
     const wrapper = mountSwitcher();
     await flushPromises();
@@ -350,14 +378,25 @@ describe("team switcher", () => {
     const wrapper = mountSwitcher();
     await flushPromises();
     let finishSwitch!: () => void;
-    mocks.api.mockImplementationOnce(() => new Promise((resolve) => {
-      finishSwitch = () => resolve({ data: null });
-    }));
+    mocks.api.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishSwitch = () => resolve({ data: null });
+        }),
+    );
     const switching = setupState(wrapper).switchTeam("01TEAM123456");
-    user.value = { id: "account-B", current_team_id: "private-B", role: "owner" };
+    user.value = {
+      id: "account-B",
+      current_team_id: "private-B",
+      role: "owner",
+    };
     finishSwitch();
     await switching;
-    expect(user.value).toEqual({ id: "account-B", current_team_id: "private-B", role: "owner" });
+    expect(user.value).toEqual({
+      id: "account-B",
+      current_team_id: "private-B",
+      role: "owner",
+    });
     expect(mocks.setCurrentTeamId).not.toHaveBeenCalled();
     expect(mocks.fetchUser).not.toHaveBeenCalled();
     expect(mocks.reconnect).not.toHaveBeenCalled();

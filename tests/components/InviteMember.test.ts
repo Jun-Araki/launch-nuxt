@@ -40,6 +40,14 @@ describe("team invitation form", () => {
     vi.stubGlobal("ref", ref);
     vi.stubGlobal("watch", watch);
     vi.stubGlobal("useI18n", createI18nStub);
+    vi.stubGlobal("useAuth", () => ({
+      user: ref({ id: "owner", current_team_id: "team" }),
+    }));
+    vi.stubGlobal("useCan", () => ({ canManageTeam: ref(true) }));
+    vi.stubGlobal("useApi", () => ({
+      getRefreshToken: () => "session",
+      getAccessToken: () => "access",
+    }));
   });
 
   afterEach(() => vi.unstubAllGlobals());
@@ -58,7 +66,7 @@ describe("team invitation form", () => {
       body: { email: "invitee@example.com", role: "member" },
     });
     expect(mocks.error).toHaveBeenCalledWith(
-      expect.stringContaining("Use Resend"),
+      expect.stringContaining("email could not be sent"),
     );
     expect(mocks.success).not.toHaveBeenCalled();
     expect(wrapper.emitted("update:open")).toEqual([[false]]);

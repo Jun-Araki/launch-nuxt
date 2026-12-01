@@ -5,7 +5,9 @@ import { useTeams } from "../../composables/useTeams";
 
 const api = vi.fn();
 const states = new Map<string, ReturnType<typeof ref>>();
-const activeUser = ref<{ id: string; current_team_id?: string }>({ id: "user-one" });
+const activeUser = ref<{ id: string; current_team_id?: string }>({
+  id: "user-one",
+});
 const firstTeam = { id: "one", name: "One" };
 const secondTeam = { id: "two", name: "Two" };
 let pinia: Pinia;
@@ -25,7 +27,10 @@ describe("useTeams", () => {
     });
   });
 
-  afterEach(() => { disposePinia(pinia); vi.unstubAllGlobals(); });
+  afterEach(() => {
+    disposePinia(pinia);
+    vi.unstubAllGlobals();
+  });
 
   it("reuses the loaded team list until a forced refresh", async () => {
     activeUser.value = { id: "user-one" };
@@ -45,6 +50,87 @@ describe("useTeams", () => {
     activeUser.value = { id: "user-two" };
     await store.loadTeams();
     expect(api).toHaveBeenCalledTimes(2);
+  });
+
+  it("waits for the same in-flight request from multiple consumers", async () => {
+    let finish!: (data: unknown) => void;
+    api.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const first = useTeams().loadTeams();
+    let secondFinished = false;
+    const second = useTeams()
+      .loadTeams()
+      .then((data) => {
+        secondFinished = true;
+        return data;
+      });
+    await Promise.resolve();
+    expect(secondFinished).toBe(false);
+    expect(api).toHaveBeenCalledOnce();
+    await Promise.resolve();
+    finish({ data: [firstTeam] });
+    expect(await first).toEqual([firstTeam]);
+    expect(await second).toEqual([firstTeam]);
+  });
+
+  it("does not overwrite newer edits with an older list response", async () => {
+    const store = useTeams();
+    await store.loadTeams();
+    let finish!: (data: unknown) => void;
+    api.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const pending = store.loadTeams(true);
+    store.updateTeam({ ...firstTeam, name: "Fresh name" } as never);
+    await Promise.resolve();
+    finish({ data: [firstTeam] });
+    await pending;
+    expect(store.teams.value[0].name).toBe("Fresh name");
+    expect(store.loading.value).toBe(false);
+  });
+
+  it("does not restore a deleted organisation from an older response", async () => {
+    const store = useTeams();
+    await store.loadTeams();
+    let finish!: (data: unknown) => void;
+    api.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const pending = store.loadTeams(true);
+    store.removeTeam("one");
+    await Promise.resolve();
+    finish({ data: [firstTeam] });
+    await pending;
+    expect(store.teams.value).toEqual([]);
+    expect(store.loading.value).toBe(false);
+  });
+
+  it("reloads after a mutation invalidates an initial incomplete list", async () => {
+    const store = useTeams();
+    let finish!: (data: unknown) => void;
+    api.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const pending = store.loadTeams();
+    store.updateTeam(secondTeam as never);
+    api.mockResolvedValueOnce({ data: [firstTeam, secondTeam] });
+    await Promise.resolve();
+    finish({ data: [firstTeam] });
+    expect(await pending).toEqual([firstTeam, secondTeam]);
+    expect(store.teams.value).toEqual([firstTeam, secondTeam]);
   });
 
   it("updates and removes cached teams", async () => {
@@ -69,19 +155,27 @@ describe("useTeams", () => {
 
   it("waits for one shared request across concurrent consumers", async () => {
     let finish!: (value: unknown) => void;
-    api.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    api.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
     const first = useTeams();
     const pending = first.loadTeams();
     const second = useTeams().loadTeams();
     await Promise.resolve();
     expect(api).toHaveBeenCalledTimes(1);
+    await Promise.resolve();
     finish({ data: [firstTeam] });
     expect(await pending).toEqual([firstTeam]);
     expect(await second).toEqual([firstTeam]);
   });
 
   it("caches a successful empty list and retries a failed request", async () => {
-    api.mockRejectedValueOnce(new Error("Unavailable")).mockResolvedValue({ data: [] });
+    api
+      .mockRejectedValueOnce(new Error("Unavailable"))
+      .mockResolvedValue({ data: [] });
     const store = useTeams();
     await expect(store.loadTeams()).rejects.toThrow("Unavailable");
     expect(store.loading.value).toBe(false);
@@ -107,14 +201,23 @@ describe("useTeams", () => {
     const store = useTeams();
     await store.loadTeams();
     let finish!: (value: unknown) => void;
-    api.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    api.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
     const refresh = store.loadTeams(true);
     await Promise.resolve();
     store.updateTeam({ ...firstTeam, name: "Renamed" } as never);
     store.updateTeam({ id: "new", name: "Created" } as never);
     store.removeTeam("two");
+    await Promise.resolve();
     finish({ data: [firstTeam, secondTeam] });
     await refresh;
-    expect(store.teams.value).toEqual([{ ...firstTeam, name: "Renamed" }, { id: "new", name: "Created" }]);
+    expect(store.teams.value).toEqual([
+      { ...firstTeam, name: "Renamed" },
+      { id: "new", name: "Created" },
+    ]);
   });
 });

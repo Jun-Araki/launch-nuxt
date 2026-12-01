@@ -3,7 +3,7 @@
     "servers": {
       "directory": "サーバー一覧",
       "searchHint": "名前やIPアドレスで検索し、サーバーを開いて詳細を確認できます。",
-      "allTeams": "すべてのチーム"
+      "allTeams": "すべての組織"
     },
     "serverDetail": {
       "description": "このサーバーの所有者、構成、ライフサイクルを確認できます。",

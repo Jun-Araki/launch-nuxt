@@ -72,7 +72,7 @@ export interface User {
   name: string;
   email: string;
   email_verified_at: string | null;
-  current_team_id: number | null;
+  current_team_id: string | number | null;
   profile_photo_path: string | null;
   created_at: string;
   updated_at: string | null;
@@ -101,6 +101,7 @@ export interface Team {
   id: string;
   user_id: string;
   name: string;
+  has_logo?: boolean;
   image_path: string | null;
   image_url: string;
   personal_team: boolean;

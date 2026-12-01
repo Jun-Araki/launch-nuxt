@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onBeforeUnmount, watch } from "vue";
 import { toast } from "vue-sonner";
 import { Button } from "~/components/ui/button";
 import {
@@ -14,10 +15,16 @@ import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import type { Team } from "~/types";
 
+const emit = defineEmits<{ created: [] }>();
 const { t } = useI18n();
 const { updateTeam } = useTeams();
 const { user, fetchUser } = useAuth();
 const { isImpersonating } = useImpersonation();
+const { getAccessToken, getRefreshToken } = useApi();
+let active = true;
+onBeforeUnmount(() => {
+  active = false;
+});
 
 const open = defineModel<boolean>("open", { default: false });
 const isLoading = ref(false);
@@ -37,7 +44,13 @@ watch(open, (isOpen) => {
 });
 
 const onSubmit = async () => {
-  if (!canSubmit.value) return;
+  if (!canSubmit.value || !user.value) return;
+  const userId = user.value.id;
+  const session = getRefreshToken() || getAccessToken();
+  const isCurrent = () =>
+    active &&
+    user.value?.id === userId &&
+    session === (getRefreshToken() || getAccessToken());
 
   isLoading.value = true;
   try {
@@ -45,18 +58,22 @@ const onSubmit = async () => {
       method: "POST",
       body: { name: trimmedName.value },
     });
+    if (!isCurrent()) return;
     updateTeam(team);
     toast.success(t("settings.teamDialogs.created"));
     open.value = false;
+    emit("created");
     if (!user.value?.current_team_id) {
       try {
         await $api(`/teams/${team.id}/switch`, { method: "POST" });
+        if (!isCurrent()) return;
         await fetchUser();
       } catch {
-        toast.error(t("common.teams.switchFailed"));
+        if (isCurrent()) toast.error(t("common.teams.switchFailed"));
       }
     }
   } catch (error: unknown) {
+    if (!isCurrent()) return;
     if (error && typeof error === "object" && "data" in error) {
       const fetchError = error as { data?: { message?: string } };
       toast.error(
@@ -72,7 +89,7 @@ const onSubmit = async () => {
 </script>
 
 <template>
-  <Dialog v-model:open="open">
+  <Dialog :open="open" @update:open="!isLoading && (open = $event)">
     <DialogTrigger v-if="$slots.default" as-child>
       <slot />
     </DialogTrigger>
@@ -86,12 +103,13 @@ const onSubmit = async () => {
 
       <form class="grid w-full gap-4" @submit.prevent="onSubmit">
         <div class="space-y-2">
-          <Label for="team-name">{{
+          <Label for="create-organisation-name">{{
             t("settings.teamDialogs.teamName")
           }}</Label>
           <Input
-            id="team-name"
+            id="create-organisation-name"
             v-model="name"
+            :disabled="isLoading"
             :placeholder="t('settings.teamDialogs.teamNamePlaceholder')"
             autocomplete="off"
             :aria-invalid="nameLength > 0 && !validName"

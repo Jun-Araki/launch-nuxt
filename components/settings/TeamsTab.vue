@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onBeforeUnmount } from "vue";
 import { toast } from "vue-sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
 import { Badge } from "~/components/ui/badge";
@@ -41,13 +42,29 @@ interface TeamInvitation {
 
 const { user, fetchUser } = useAuth();
 const { t } = useI18n();
-const { setCurrentTeamId } = useApi();
+const { setCurrentTeamId, getAccessToken, getRefreshToken } = useApi();
 const { close: closeSettings } = useSettingsSheet();
 const { canManageTeam } = useCan();
 const { isImpersonating } = useImpersonation();
 const { teams, loadTeams, updateTeam, removeTeam } = useTeams();
 const { refreshActiveTeam } = useActiveTeamRefresh();
 
+const contextUser = String(user.value?.id);
+const contextTeam = String(user.value?.current_team_id);
+const contextSession = getRefreshToken() || getAccessToken();
+let active = true;
+onBeforeUnmount(() => {
+  active = false;
+});
+const isCurrentContext = () =>
+  active &&
+  contextUser === String(user.value?.id) &&
+  contextTeam === String(user.value?.current_team_id) &&
+  contextSession === (getRefreshToken() || getAccessToken());
+const loadError = ref(false);
+const logoSaving = ref(false);
+const cancellingId = ref<string | null>(null);
+const pendingRoles = ref<string[]>([]);
 const members = ref<TeamMember[]>([]);
 const invitations = ref<TeamInvitation[]>([]);
 const currentTeam = ref<Team | null>(null);
@@ -91,12 +108,14 @@ const assignableRoles = computed(() =>
 
 const isOwner = computed(
   () =>
+    isCurrentContext() &&
     canManageTeam.value &&
-    currentTeam.value?.id === user.value?.current_team_id &&
+    currentTeam.value?.id === String(user.value?.current_team_id) &&
     currentTeam.value?.user_id === String(user.value?.id),
 );
 const canLeaveTeam = computed(
   () =>
+    isCurrentContext() &&
     !isImpersonating.value &&
     !!user.value &&
     !!currentTeam.value &&
@@ -116,9 +135,12 @@ const transferTeams = computed(() =>
 const canRename = computed(
   () =>
     isOwner.value &&
-    teamName.value.trim().length >= 2 &&
+    Array.from(teamName.value.trim()).length >= 2 &&
+    Array.from(teamName.value.trim()).length <= 255 &&
     teamName.value.trim() !== currentTeam.value?.name &&
-    !isRenaming.value,
+    !isRenaming.value &&
+    !isDeleting.value &&
+    !logoSaving.value,
 );
 
 const errorMessage = (error: unknown, fallback: string) => {
@@ -129,41 +151,55 @@ const errorMessage = (error: unknown, fallback: string) => {
 };
 
 const fetchTeamMembers = async () => {
+  if (!isCurrentContext()) return;
+  isLoading.value = true;
+  loadError.value = false;
   try {
     const teamId = user.value?.current_team_id;
-    if (!teamId) return;
-
-    const [teamResponse, membersResponse] = await Promise.all([
-      $api<{ data: Team }>(`/teams/${teamId}`),
-      $api<{ data: TeamMember[] }>(`/teams/${teamId}/members`),
-    ]);
-    if (teamId !== user.value?.current_team_id) return;
+    if (!teamId) throw new Error("No active organisation");
+    const [teamResponse, membersResponse, invitationsResponse] =
+      await Promise.all([
+        $api<{ data: Team }>(`/teams/${teamId}`),
+        $api<{ data: TeamMember[] }>(`/teams/${teamId}/members`),
+        canManageTeam.value
+          ? $api<{ data: TeamInvitation[] }>(`/teams/${teamId}/invitations`)
+          : Promise.resolve({ data: [] as TeamInvitation[] }),
+        loadTeams(),
+      ]);
+    if (!isCurrentContext()) return;
     currentTeam.value = teamResponse.data;
     teamName.value = teamResponse.data.name;
     members.value = membersResponse.data;
 
-    await Promise.all([
-      canManageTeam.value
-        ? $api<{ data: TeamInvitation[] }>(`/teams/${teamId}/invitations`).then(
-            ({ data }) => {
-              if (teamId === user.value?.current_team_id)
-                invitations.value = data;
-            },
-          )
-        : undefined,
-      isOwner.value
-        ? loadTeams().then(() => {
-            if (teamId === user.value?.current_team_id) {
-              transferToTeamId.value = transferTeams.value[0]?.id || "";
-            }
-          })
-        : undefined,
-    ]);
+    invitations.value = invitationsResponse.data;
+    transferToTeamId.value = transferTeams.value[0]?.id || "";
   } catch {
+    if (!isCurrentContext()) return;
+    loadError.value = true;
     toast.error(t("settings.teams.loadFailed"));
   } finally {
-    isLoading.value = false;
+    if (isCurrentContext()) isLoading.value = false;
   }
+};
+
+const logoUpdated = (team: Team) => {
+  if (
+    !isCurrentContext() ||
+    team.id !== currentTeam.value?.id ||
+    team.id !== String(user.value?.current_team_id)
+  )
+    return;
+  // Name/logo endpoints return metadata, not live billing entitlements.
+  const updated = {
+    ...team,
+    is_subscribed:
+      user.value?.current_team?.is_subscribed ??
+      currentTeam.value?.is_subscribed ??
+      team.is_subscribed,
+  };
+  currentTeam.value = updated;
+  updateTeam(updated);
+  if (user.value) user.value.current_team = updated;
 };
 
 const renameTeam = async () => {
@@ -178,13 +214,13 @@ const renameTeam = async () => {
         body: { name },
       },
     );
-    currentTeam.value = response.data;
+    if (!isCurrentContext()) return;
+    logoUpdated(response.data);
     teamName.value = response.data.name;
-    updateTeam(response.data);
-    await fetchUser();
     toast.success(t("settings.teams.nameUpdated"));
   } catch (error) {
-    toast.error(errorMessage(error, t("settings.teams.nameUpdateFailed")));
+    if (isCurrentContext())
+      toast.error(errorMessage(error, t("settings.teams.nameUpdateFailed")));
   } finally {
     isRenaming.value = false;
   }
@@ -196,6 +232,8 @@ const deleteTeam = async () => {
     !isOwner.value ||
     currentTeam.value.personal_team ||
     isDeleting.value ||
+    isRenaming.value ||
+    logoSaving.value ||
     !transferTeams.value.some((team) => team.id === transferToTeamId.value)
   )
     return;
@@ -206,6 +244,7 @@ const deleteTeam = async () => {
       method: "DELETE",
       body: { transfer_to_team_id: transferToTeamId.value },
     });
+    if (!isCurrentContext()) return;
     removeTeam(deletedTeamId);
     updateTeam(response.data);
     if (user.value) user.value.role = undefined;
@@ -217,7 +256,8 @@ const deleteTeam = async () => {
     toast.success(t("settings.teams.deleted"));
     await navigateTo("/dashboard");
   } catch (error) {
-    toast.error(errorMessage(error, t("settings.teams.deleteFailed")));
+    if (active)
+      toast.error(errorMessage(error, t("settings.teams.deleteFailed")));
   } finally {
     isDeleting.value = false;
   }
@@ -233,6 +273,7 @@ const changeMembership = async () => {
   const member = memberToRemove.value;
   const memberId = member?.id ?? user.value?.id;
   if (
+    !isCurrentContext() ||
     !teamId ||
     !memberId ||
     isRemovingMember.value ||
@@ -244,6 +285,7 @@ const changeMembership = async () => {
   isRemovingMember.value = true;
   try {
     await $api(`/teams/${teamId}/members/${memberId}`, { method: "DELETE" });
+    if (!isCurrentContext()) return;
     isMembershipDialogOpen.value = false;
     if (member) {
       members.value = members.value.filter((item) => item.id !== memberId);
@@ -262,14 +304,22 @@ const changeMembership = async () => {
     }
     toast.success(t(`settings.teams.${action}Success`));
   } catch (error) {
-    toast.error(errorMessage(error, t(`settings.teams.${action}Failed`)));
+    if (isCurrentContext())
+      toast.error(errorMessage(error, t(`settings.teams.${action}Failed`)));
   } finally {
     isRemovingMember.value = false;
   }
 };
 
 const resendInvitation = async (invitationId: string) => {
-  if (resendingId.value) return;
+  if (
+    !isCurrentContext() ||
+    !canManageTeam.value ||
+    resendingId.value ||
+    cancellingId.value ||
+    !invitations.value.some((invitation) => invitation.id === invitationId)
+  )
+    return;
   resendingId.value = invitationId;
   try {
     await $api(
@@ -278,8 +328,9 @@ const resendInvitation = async (invitationId: string) => {
         method: "POST",
       },
     );
-    toast.success(t("settings.teams.invitationResent"));
+    if (isCurrentContext()) toast.success(t("settings.teams.invitationResent"));
   } catch (error) {
+    if (!isCurrentContext()) return;
     const code = (error as { data?: { code?: string } } | null)?.data?.code;
     toast.error(
       t(
@@ -294,30 +345,56 @@ const resendInvitation = async (invitationId: string) => {
 };
 
 const cancelInvitation = async (invitationId: string) => {
+  if (
+    !isCurrentContext() ||
+    !canManageTeam.value ||
+    cancellingId.value ||
+    resendingId.value ||
+    !invitations.value.some((invitation) => invitation.id === invitationId)
+  )
+    return;
+  cancellingId.value = invitationId;
   try {
     await $api(`/teams/${currentTeam.value?.id}/invitations/${invitationId}`, {
       method: "DELETE",
     });
+    if (!isCurrentContext()) return;
     invitations.value = invitations.value.filter(
       (invitation) => invitation.id !== invitationId,
     );
     toast.success(t("settings.teams.invitationCancelled"));
   } catch {
-    toast.error(t("settings.teams.invitationCancelFailed"));
+    if (isCurrentContext())
+      toast.error(t("settings.teams.invitationCancelFailed"));
+  } finally {
+    cancellingId.value = null;
   }
 };
 
 const updateMemberRole = async (memberId: string, role: string) => {
+  const member = members.value.find((item) => item.id === memberId);
+  if (
+    !isOwner.value ||
+    !member ||
+    member.role === "owner" ||
+    member.role === role ||
+    pendingRoles.value.includes(memberId) ||
+    !assignableRoles.value.some((item) => item.value === role)
+  )
+    return;
+  pendingRoles.value.push(memberId);
   try {
     await $api(`/teams/${currentTeam.value?.id}/members/${memberId}`, {
       method: "PUT",
       body: { role },
     });
-    const member = members.value.find((item) => item.id === memberId);
-    if (member) member.role = role;
+    if (!isCurrentContext()) return;
+    member.role = role;
     toast.success(t("settings.teams.roleUpdated"));
   } catch {
-    toast.error(t("settings.teams.roleUpdateFailed"));
+    if (isCurrentContext()) toast.error(t("settings.teams.roleUpdateFailed"));
+  } finally {
+    pendingRoles.value = pendingRoles.value.filter((id) => id !== memberId);
   }
 };
 
@@ -346,7 +423,39 @@ onMounted(fetchTeamMembers);
       />
     </div>
 
-    <template v-else>
+    <div v-else-if="loadError" role="alert" class="space-y-3 px-6 py-8">
+      <p class="text-sm text-muted-foreground">
+        {{ t("settings.teams.loadFailed") }}
+      </p>
+      <Button variant="outline" @click="fetchTeamMembers">{{
+        t("settings.teams.retry")
+      }}</Button>
+    </div>
+    <template v-else-if="currentTeam">
+      <div
+        class="mx-6 mb-6 flex items-center gap-4 rounded-xl border bg-muted/20 p-5"
+      >
+        <SharedOrganisationAvatar
+          :name="currentTeam?.name"
+          :src="
+            currentTeam?.has_logo || currentTeam?.image_path
+              ? currentTeam?.image_url
+              : null
+          "
+          class="!h-14 !w-14"
+        />
+        <div class="min-w-0">
+          <p class="text-xs text-muted-foreground">
+            {{ t("common.organisations.label") }}
+          </p>
+          <h2 class="truncate text-xl font-semibold">
+            {{ currentTeam?.name }}
+          </h2>
+          <p class="text-sm text-muted-foreground">
+            {{ t("settings.teams.memberCount", { count: members.length }) }}
+          </p>
+        </div>
+      </div>
       <div v-if="isOwner" class="px-6 pb-6">
         <h3 class="text-base font-semibold">
           {{ t("settings.teams.detailsTitle") }}
@@ -354,6 +463,14 @@ onMounted(fetchTeamMembers);
         <p class="mt-1 text-sm text-muted-foreground">
           {{ t("settings.teams.detailsDescription") }}
         </p>
+        <SettingsOrganisationLogoPicker
+          v-if="currentTeam"
+          :team="currentTeam"
+          :disabled="!isOwner || isDeleting || isRenaming"
+          class="my-5"
+          @busy="logoSaving = $event"
+          @updated="logoUpdated"
+        />
         <form class="mt-4 max-w-xl" @submit.prevent="renameTeam">
           <Label for="team-name">{{ t("settings.teams.teamName") }}</Label>
           <div class="mt-2 flex items-center gap-2">
@@ -430,9 +547,17 @@ onMounted(fetchTeamMembers);
             </div>
 
             <div class="flex flex-wrap items-center justify-end gap-2">
+              <Badge v-if="member.role === 'owner'" variant="secondary">{{
+                roleLabel(member.role)
+              }}</Badge>
               <Select
+                v-else
                 :model-value="member.role"
-                :disabled="!isOwner || member.role === 'owner'"
+                :disabled="
+                  !isOwner ||
+                  pendingRoles.includes(member.id) ||
+                  isRemovingMember
+                "
                 @update:model-value="
                   (value) => updateMemberRole(member.id, value as string)
                 "
@@ -503,7 +628,7 @@ onMounted(fetchTeamMembers);
               <Button
                 variant="ghost"
                 size="sm"
-                :disabled="resendingId !== null"
+                :disabled="resendingId !== null || cancellingId !== null"
                 @click="resendInvitation(invitation.id)"
               >
                 <Icon
@@ -521,6 +646,7 @@ onMounted(fetchTeamMembers);
                 variant="ghost"
                 size="sm"
                 class="text-destructive hover:text-destructive"
+                :disabled="resendingId !== null || cancellingId !== null"
                 @click="cancelInvitation(invitation.id)"
               >
                 {{ t("settings.teams.cancel") }}
@@ -530,6 +656,12 @@ onMounted(fetchTeamMembers);
         </div>
       </div>
 
+      <p
+        v-if="canManageTeam && invitations.length === 0"
+        class="px-6 py-6 text-sm text-muted-foreground"
+      >
+        {{ t("settings.teams.noPendingInvitations") }}
+      </p>
       <div class="px-6 py-6">
         <div class="space-y-4">
           <div
@@ -557,7 +689,12 @@ onMounted(fetchTeamMembers);
           </div>
           <Button
             variant="destructive"
-            :disabled="transferTeams.length === 0"
+            :disabled="
+              transferTeams.length === 0 ||
+              logoSaving ||
+              isRenaming ||
+              isDeleting
+            "
             @click="isDeleteOpen = true"
           >
             {{ t("settings.teams.deleteTitle") }}
@@ -608,7 +745,10 @@ onMounted(fetchTeamMembers);
       </AlertDialogContent>
     </AlertDialog>
 
-    <AlertDialog v-model:open="isDeleteOpen">
+    <AlertDialog
+      :open="isDeleteOpen"
+      @update:open="!isDeleting && (isDeleteOpen = $event)"
+    >
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{{
@@ -625,6 +765,7 @@ onMounted(fetchTeamMembers);
           <select
             id="transfer-team"
             v-model="transferToTeamId"
+            :disabled="isDeleting"
             class="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
             <option
