@@ -127,6 +127,7 @@ const mountNavbar = () => {
         ServerAddSite: true,
         ServerDockerCreateProject: true,
         SharedLogsSheet: true,
+        SharedLaunchctlMark: true,
         SharedOrganisationSwitcher: {
           name: "SharedOrganisationSwitcher",
           emits: ["create-team"],
