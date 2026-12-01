@@ -30,6 +30,7 @@ interface Props {
 
 const props = withDefaults(defineProps<Props>(), {
   type: "server",
+  siteId: "",
 });
 
 const logs = ref<LogInfo[]>([]);
@@ -37,10 +38,12 @@ const isLoading = ref(false);
 const isSheetOpen = ref(false);
 const selectedLog = ref<LogInfo | null>(null);
 const isDropdownOpen = ref(false);
+let listRequest = 0;
 
 const fetchLogs = async () => {
-  if (logs.value.length > 0) return;
+  if (isLoading.value || logs.value.length > 0) return;
 
+  const requestId = ++listRequest;
   isLoading.value = true;
   try {
     const endpoint =
@@ -48,11 +51,11 @@ const fetchLogs = async () => {
         ? `/servers/${props.serverId}/sites/${props.siteId}/logs`
         : `/servers/${props.serverId}/logs`;
     const data = await $api<{ data: LogInfo[] }>(endpoint);
-    logs.value = data.data;
+    if (requestId === listRequest) logs.value = data.data;
   } catch {
-    toast.error(t("common.loadLogsFailed"));
+    if (requestId === listRequest) toast.error(t("common.loadLogsFailed"));
   } finally {
-    isLoading.value = false;
+    if (requestId === listRequest) isLoading.value = false;
   }
 };
 
@@ -69,6 +72,18 @@ const entityId = computed(() => {
 const selectedLogName = computed(() =>
   selectedLog.value ? getLogName(selectedLog.value) : t("common.logs"),
 );
+const isLaravelLog = computed(
+  () => props.type === "site" && selectedLog.value?.file_type === "laravel_log",
+);
+
+watch([() => props.serverId, () => props.siteId, () => props.type], () => {
+  listRequest++;
+  isLoading.value = false;
+  isDropdownOpen.value = false;
+  logs.value = [];
+  isSheetOpen.value = false;
+  selectedLog.value = null;
+});
 </script>
 
 <template>
@@ -112,24 +127,32 @@ const selectedLogName = computed(() =>
 
     <Sheet v-model:open="isSheetOpen">
       <SheetContent
-        class="!inset-y-auto !top-16 !bottom-4 !right-3 !h-auto w-full rounded-lg border sm:max-w-5xl flex flex-col"
+        class="!inset-y-auto !top-16 !bottom-4 !right-3 !h-auto w-[calc(100%_-_1.5rem)] rounded-lg border sm:max-w-5xl flex flex-col"
       >
         <SheetHeader>
           <SheetTitle>{{ selectedLogName }}</SheetTitle>
           <SheetDescription>
             {{
-              t(
-                type === "site" ? "common.siteLogsFor" : "common.serverLogsFor",
-                {
-                  name: selectedLogName,
-                },
-              )
+              isLaravelLog
+                ? t("site.laravelLogs.description")
+                : t(
+                    type === "site"
+                      ? "common.siteLogsFor"
+                      : "common.serverLogsFor",
+                    { name: selectedLogName },
+                  )
             }}
           </SheetDescription>
         </SheetHeader>
         <div class="mt-4 flex-1 min-h-0 flex flex-col">
+          <SiteLaravelLogViewer
+            v-if="isSheetOpen && isLaravelLog && siteId"
+            :key="`${serverId}-${siteId}`"
+            :server-id="serverId"
+            :site-id="siteId"
+          />
           <ServerLogViewer
-            v-if="isSheetOpen && selectedLog"
+            v-else-if="isSheetOpen && selectedLog"
             :key="`${selectedLog.software}-${entityId}`"
             :server-id="serverId"
             :entity="type"

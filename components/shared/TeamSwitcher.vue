@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { nextTick } from "vue";
 import { Check, Plus } from "lucide-vue-next";
 import { toast } from "vue-sonner";
 import {
@@ -10,7 +11,7 @@ import { duplicateTeamNames, teamQualifier } from "~/utils/teams";
 
 const { user, fetchUser } = useAuth();
 const { t } = useI18n();
-const { setCurrentTeamId } = useApi();
+const { setCurrentTeamId, getRefreshToken, getAccessToken } = useApi();
 const { refreshActiveTeam } = useActiveTeamRefresh();
 const { isImpersonating } = useImpersonation();
 const { teams, loading, loadTeams } = useTeams();
@@ -47,13 +48,23 @@ const switchTeam = async (teamId: string) => {
   )
     return;
   isSwitching.value = true;
+  const userId = user.value?.id;
+  const session = getRefreshToken() || getAccessToken();
+  const isCurrent = () =>
+    userId === user.value?.id &&
+    session === (getRefreshToken() || getAccessToken());
   const team = teams.value.find((item) => item.id === teamId);
   try {
     await $api(`/teams/${teamId}/switch`, { method: "POST" });
+    if (!isCurrent()) return;
     // The old team's role must not authorize controls against the new team.
     if (user.value) user.value.role = undefined;
     setCurrentTeamId(teamId);
+    // Let Nuxt publish the team cookie before fetchUser captures its context.
+    await nextTick();
+    if (!isCurrent()) return;
     const updatedUser = await fetchUser();
+    if (!isCurrent()) return;
     if (!updatedUser) throw new Error("Could not load the selected team");
     refreshActiveTeam();
     await navigateTo("/dashboard");
@@ -63,7 +74,7 @@ const switchTeam = async (teamId: string) => {
       }),
     );
   } catch {
-    toast.error(t("common.teams.switchFailed"));
+    if (isCurrent()) toast.error(t("common.teams.switchFailed"));
   } finally {
     isSwitching.value = false;
   }

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useIntervalFn } from "@vueuse/core";
+import { computed, onMounted, ref, watch } from "vue";
 import { toast } from "vue-sonner";
 import { Button } from "~/components/ui/button";
 import { Badge } from "~/components/ui/badge";
@@ -10,7 +12,9 @@ import {
   TooltipTrigger,
 } from "~/components/ui/tooltip";
 import { useSiteQueueEvents } from "~/composables/useChannelEvents";
+import { useLiveRefresh } from "~/composables/useLiveRefresh";
 import type { Site } from "~/types";
+import { siteQueueStatus } from "~/utils/siteQueueStatus";
 
 interface Queue {
   id: string;
@@ -30,6 +34,7 @@ interface Queue {
   stop_wait_seconds?: number;
   running: boolean;
   installed_at: string | null;
+  installation_failed_at?: string | null;
   info?: {
     error: string | null;
     pid: string;
@@ -61,26 +66,26 @@ const selectedQueue = ref<Queue | null>(null);
 const isEditDialogOpen = ref(false);
 const restartingId = ref<string | null>(null);
 const isSyncing = ref(false);
+let queueRequest = 0;
 const confirmationDialog = ref<InstanceType<
   typeof import("~/components/shared/ConfirmationDialog.vue").default
 > | null>(null);
 
-const queueStatusLabel = (status: string | undefined, running: boolean) => {
-  const normalized = status?.toLowerCase();
-  if (normalized === "running") return t("site.status.running");
-  if (normalized === "stopped") return t("site.status.stopped");
-  return (
-    status || (running ? t("site.status.running") : t("site.status.stopped"))
-  );
+const queueStatus = (queue: Queue) =>
+  siteQueueStatus(queue, Boolean(props.site.installed_at));
+const queueStatusVariant = (queue: Queue) => {
+  const status = queueStatus(queue);
+  if (status === "running") return "success";
+  if (["stopped", "failed", "installationFailed"].includes(status))
+    return "destructive";
+  return "secondary";
 };
 
 // Log viewer state
 const selectedQueueForLogs = ref<Queue | null>(null);
 const isLogDialogOpen = ref(false);
 const failedQueues = computed(() =>
-  queues.value.filter(
-    (queue) => queue.installed_at && queue.last_status_check && !queue.running,
-  ),
+  queues.value.filter((queue) => queueStatusVariant(queue) === "destructive"),
 );
 
 const viewLogs = (queue: Queue) => {
@@ -105,25 +110,38 @@ watch(isEditDialogOpen, (open) => {
   }
 });
 
-const fetchQueues = async () => {
+const fetchQueues = async (background = false) => {
+  const request = ++queueRequest;
   try {
     const data = await $api<{ data: Queue[] }>(
       `/servers/${props.serverId}/sites/${props.siteId}/queues`,
     );
-    queues.value = data.data;
+    if (request === queueRequest) queues.value = data.data;
   } catch {
-    toast.error(t("site.queues.loadFailed"));
+    if (!background && request === queueRequest)
+      toast.error(t("site.queues.loadFailed"));
   } finally {
-    isLoading.value = false;
+    if (request === queueRequest) isLoading.value = false;
   }
 };
+
+const hasStartingQueue = computed(() =>
+  queues.value.some((queue) => {
+    const status = queueStatus(queue);
+    return status === "installing" || status === "starting";
+  }),
+);
+const { pause, resume } = useIntervalFn(() => refreshQueues(), 3000, {
+  immediate: false,
+});
+watch(hasStartingQueue, (starting) => (starting ? resume() : pause()));
 
 // Get current team for WebSocket channel
 const { user } = useAuth();
 const teamId = computed(() => user.value?.current_team_id?.toString() || "");
 
 const refreshQueues = useLiveRefresh(async () => {
-  await fetchQueues();
+  await fetchQueues(true);
   restartingId.value = null;
   isSyncing.value = false;
 });
@@ -312,15 +330,8 @@ onMounted(fetchQueues);
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger as-child>
-                <Badge
-                  :variant="row.running ? 'success' : 'destructive'"
-                  class="cursor-help"
-                >
-                  {{
-                    row.running
-                      ? t("site.status.running")
-                      : t("site.status.stopped")
-                  }}
+                <Badge :variant="queueStatusVariant(row)" class="cursor-help">
+                  {{ t(`site.status.${queueStatus(row)}`) }}
                 </Badge>
               </TooltipTrigger>
               <TooltipContent class="max-w-xs">
@@ -330,9 +341,13 @@ onMounted(fetchQueues);
                       >{{ t("site.common.status") }}:</span
                     >
                     <span
-                      :class="row.running ? 'text-green-500' : 'text-red-500'"
+                      :class="
+                        queueStatusVariant(row) === 'destructive'
+                          ? 'text-red-500'
+                          : ''
+                      "
                     >
-                      {{ queueStatusLabel(row.info?.state, row.running) }}
+                      {{ t(`site.status.${queueStatus(row)}`) }}
                     </span>
                     <template v-if="row.info?.uptime">
                       <span class="text-muted-foreground"
@@ -368,6 +383,12 @@ onMounted(fetchQueues);
                     </template>
                   </div>
                   <p
+                    v-if="row.info?.error"
+                    class="break-words border-t pt-1.5 text-xs"
+                  >
+                    {{ row.info.error }}
+                  </p>
+                  <p
                     v-if="row.last_status_check"
                     class="border-t pt-1.5 text-xs text-muted-foreground"
                   >
@@ -382,9 +403,7 @@ onMounted(fetchQueues);
 
         <template #cell-installed_at="{ row }">
           <SharedDateTooltip v-if="row.installed_at" :date="row.installed_at" />
-          <span v-else class="text-muted-foreground">{{
-            t("site.status.notInstalled")
-          }}</span>
+          <span v-else class="text-muted-foreground">—</span>
         </template>
 
         <template #actions="{ item }">
@@ -400,7 +419,7 @@ onMounted(fetchQueues);
             variant="ghost"
             size="icon"
             :title="t('site.common.restart')"
-            :disabled="restartingId === item.id"
+            :disabled="restartingId === item.id || !item.installed_at"
             @click="restartQueue(item)"
           >
             <Icon

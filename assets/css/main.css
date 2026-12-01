@@ -201,6 +201,34 @@
     outline-offset: 2px;
   }
 
+  /* Focus traps can briefly focus the modal itself. Keep its outline absent
+     on blur too, so duration utilities cannot animate a temporary outline. */
+  html[data-focus-modality] :is([role="dialog"], [role="alertdialog"]) {
+    outline: none;
+  }
+
+  /* Text fields already have a boundary. Highlight that border instead of
+     drawing another outline or shadow ring around the editable area. Keep
+     the general keyboard indicator above for buttons and other controls. */
+  html[data-focus-modality] :is(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="button"]):not([type="submit"]):not([type="reset"]),
+    textarea
+  ):focus {
+    outline: none;
+    box-shadow: none;
+  }
+
+  html[data-focus-modality="keyboard"] :is(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="button"]):not([type="submit"]):not([type="reset"]),
+    textarea
+  ):focus-visible {
+    border-color: hsl(var(--focus-ring));
+  }
+
+  html[data-focus-modality="keyboard"] [cmdk-input-wrapper]:focus-within {
+    border-color: hsl(var(--focus-ring));
+  }
+
   html,
   body {
     @apply m-0 p-0;

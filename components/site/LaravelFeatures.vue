@@ -1,17 +1,23 @@
 <script setup lang="ts">
+import { useIntervalFn } from "@vueuse/core";
+import { computed, reactive, ref, watch } from "vue";
 import { toast } from "vue-sonner";
 import { Switch } from "~/components/ui/switch";
 import { Label } from "~/components/ui/label";
+import { Button } from "~/components/ui/button";
 import FeatureConfirmationDialog from "~/components/site/FeatureConfirmationDialog.vue";
-import type { Site } from "~/types";
+
+import type { LaravelResourceTab, Site } from "~/types";
 
 interface Props {
   serverId: string;
   site: Site;
+  manualResources?: Record<string, LaravelResourceTab>;
 }
 
 const props = defineProps<Props>();
 const { t } = useI18n();
+const { canEdit } = useCan();
 
 const emit = defineEmits<{
   updated: [];
@@ -25,12 +31,13 @@ interface Feature {
   enabled: boolean;
   pending: boolean;
   alwaysVisible: boolean;
-  canToggle: boolean;
   needsConfirmation: boolean;
 }
 
-// Features that require a confirmation dialog before toggling
-const confirmationFeatures = ["horizon", "reverb", "inertia"];
+type FeatureAction = "enable" | "disable";
+const requests = reactive(
+  new Map<string, { action: FeatureAction; accepted: boolean }>(),
+);
 
 const isFeatureEnabled = (featureName: string): boolean => {
   const enabledFeatures = props.site.enabled_features || [];
@@ -58,7 +65,6 @@ const features = computed<Feature[]>(() => {
       enabled: isFeatureEnabled("scheduler"),
       pending: pendingFeatures.includes("scheduler"),
       alwaysVisible: true,
-      canToggle: true,
       needsConfirmation: false,
     },
     {
@@ -69,7 +75,6 @@ const features = computed<Feature[]>(() => {
       enabled: isFeatureEnabled("queue"),
       pending: pendingFeatures.includes("queue"),
       alwaysVisible: true,
-      canToggle: true,
       needsConfirmation: false,
     },
     {
@@ -80,7 +85,6 @@ const features = computed<Feature[]>(() => {
       enabled: isFeatureEnabled("horizon"),
       pending: pendingFeatures.includes("horizon"),
       alwaysVisible: detectedFeatures.includes("horizon"),
-      canToggle: true,
       needsConfirmation: true,
     },
     {
@@ -91,7 +95,6 @@ const features = computed<Feature[]>(() => {
       enabled: isFeatureEnabled("inertia"),
       pending: pendingFeatures.includes("inertia"),
       alwaysVisible: detectedFeatures.includes("inertia"),
-      canToggle: true,
       needsConfirmation: true,
     },
     {
@@ -102,14 +105,116 @@ const features = computed<Feature[]>(() => {
       enabled: isFeatureEnabled("reverb"),
       pending: pendingFeatures.includes("reverb"),
       alwaysVisible: detectedFeatures.includes("reverb"),
-      canToggle: true,
       needsConfirmation: true,
     },
   ];
 });
 
-const visibleFeatures = computed(() =>
-  features.value.filter((f) => f.alwaysVisible),
+const isPending = (feature: Feature) =>
+  feature.pending || requests.has(feature.id);
+
+const management = (feature: Feature) => {
+  if (feature.enabled || isPending(feature)) return null;
+  const conflict =
+    feature.id === "queue"
+      ? "horizon"
+      : feature.id === "horizon"
+        ? "queue"
+        : "";
+  const existing = props.manualResources?.[feature.id];
+  const source = existing || props.manualResources?.[conflict];
+  if (!source) return null;
+  const actionKeys = {
+    queues: "site.laravelOperations.manageQueues",
+    scheduler: "site.laravelOperations.manageSchedules",
+    daemons: "site.laravelOperations.manageDaemons",
+  };
+  return {
+    action: t(actionKeys[source]),
+    state: existing
+      ? t("site.laravelOperations.manuallyConfigured")
+      : t("site.laravelOperations.configurationConflict", {
+          feature: features.value.find(({ id }) => id === conflict)?.name,
+        }),
+    to:
+      source === "queues"
+        ? { query: { tab: "queues" } }
+        : {
+            path: `/servers/${props.serverId}`,
+            query: { tab: source === "scheduler" ? "schedulers" : "daemons" },
+          },
+  };
+};
+const operationFeatures = computed(() =>
+  features.value.map((feature) => ({
+    ...feature,
+    management: management(feature),
+  })),
+);
+
+const settingsFeatures = computed(() =>
+  operationFeatures.value.filter(
+    (feature) =>
+      feature.alwaysVisible ||
+      feature.enabled ||
+      feature.pending ||
+      props.manualResources?.[feature.id],
+  ),
+);
+
+const featureState = (feature: Feature) => {
+  if (isPending(feature)) {
+    const action = requests.get(feature.id)?.action;
+    return action === "disable" || (!action && feature.enabled)
+      ? "disabling"
+      : "enabling";
+  }
+  return feature.enabled ? "stateEnabled" : "stateDisabled";
+};
+
+const hasPendingFeature = computed(
+  () =>
+    Boolean(props.site.pending_features?.length) ||
+    Array.from(requests.values()).some((request) => request.accepted),
+);
+const { pause, resume } = useIntervalFn(() => emit("updated"), 3000, {
+  immediate: false,
+});
+watch(hasPendingFeature, (pending) => (pending ? resume() : pause()), {
+  immediate: true,
+});
+
+watch(
+  () => props.site,
+  (site, previous) => {
+    if (site.id !== previous.id) {
+      requests.clear();
+
+      return;
+    }
+    for (const [feature, request] of requests) {
+      if (!request.accepted || site.pending_features?.includes(feature))
+        continue;
+      requests.delete(feature);
+      if (isFeatureEnabled(feature) === (request.action === "enable")) {
+        toast.success(
+          t(
+            request.action === "enable"
+              ? "site.laravelFeatures.enabled"
+              : "site.laravelFeatures.disabled",
+          ),
+        );
+      } else {
+        toast.error(
+          t(
+            request.action === "enable"
+              ? "site.laravelFeatures.enableFailed"
+              : "site.laravelFeatures.disableFailed",
+          ),
+        );
+      }
+    }
+  },
 );
 
 // Confirmation dialog state
@@ -117,13 +222,14 @@ const confirmDialog = ref({
   open: false,
   featureId: "",
   featureName: "",
-  action: "enable" as "enable" | "disable",
+  action: "enable" as FeatureAction,
 });
 
 const handleToggle = (feature: Feature) => {
+  if (!canEdit.value || isPending(feature) || management(feature)) return;
   const action = feature.enabled ? "disable" : "enable";
 
-  if (feature.needsConfirmation && confirmationFeatures.includes(feature.id)) {
+  if (feature.needsConfirmation) {
     confirmDialog.value = {
       open: true,
       featureId: feature.id,
@@ -149,27 +255,37 @@ const handleConfirm = (options: {
 
 const toggleFeature = async (
   featureId: string,
-  action: "enable" | "disable",
+  action: FeatureAction,
   options: Record<string, unknown>,
 ) => {
+  if (
+    !canEdit.value ||
+    requests.has(featureId) ||
+    props.site.pending_features?.includes(featureId)
+  )
+    return;
+  const siteId = props.site.id;
+  requests.set(featureId, { action, accepted: false });
   try {
     await $api(
-      `/servers/${props.serverId}/sites/${props.site.id}/features/${featureId}/${action}`,
+      `/servers/${props.serverId}/sites/${siteId}/features/${featureId}/${action}`,
       {
         method: "POST",
         body: options,
       },
     );
-    toast.success(
-      t(
-        action === "enable"
-          ? "site.laravelFeatures.enabled"
-          : "site.laravelFeatures.disabled",
-      ),
-    );
+    if (props.site.id !== siteId) return;
+    requests.set(featureId, { action, accepted: true });
     emit("updated");
   } catch (error: unknown) {
-    const err = error as { data?: { message?: string } };
+    if (props.site.id !== siteId) return;
+    requests.delete(featureId);
+    const err = error as {
+      data?: { message?: string };
+      statusCode?: number;
+      status?: number;
+    };
+    if ((err.statusCode ?? err.status) === 409) emit("updated");
     toast.error(
       err.data?.message ||
         t(
@@ -183,62 +299,92 @@ const toggleFeature = async (
 </script>
 
 <template>
-  <div v-if="visibleFeatures.length > 0">
-    <h3 class="mb-4 text-lg font-semibold">
-      {{ t("site.laravelFeatures.title") }}
-    </h3>
-    <div class="grid gap-4 sm:grid-cols-2">
-      <div
-        v-for="feature in visibleFeatures"
+  <section class="space-y-3">
+    <h2 class="text-lg font-semibold">{{ t("site.laravelFeatures.title") }}</h2>
+    <ul class="divide-y rounded-lg border bg-card">
+      <li
+        v-for="feature in settingsFeatures"
         :key="feature.id"
-        class="flex items-center justify-between gap-3 rounded-lg border bg-card p-4"
-        :class="{ 'opacity-60': feature.pending }"
+        class="flex items-center justify-between gap-3 px-4 py-3 sm:gap-5"
       >
-        <div class="flex flex-1 items-center gap-3">
-          <div
-            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10"
+        <div class="flex min-w-0 flex-1 items-center gap-2.5">
+          <span
+            class="grid size-8 shrink-0 place-items-center rounded-md bg-muted"
           >
-            <Icon :name="feature.icon" class="h-5 w-5 text-primary" />
-          </div>
-          <div class="flex-1">
-            <div class="flex items-center gap-2">
-              <Label
-                :for="`${feature.id}-toggle`"
-                class="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
-              >
-                {{ feature.name }}
-              </Label>
-              <Icon
-                v-if="feature.pending"
-                name="lucide:loader-2"
-                class="h-4 w-4 animate-spin text-primary"
-              />
-            </div>
-            <p class="mt-0.5 text-xs text-muted-foreground">
+            <Icon
+              :name="feature.icon"
+              class="size-4 text-foreground"
+              aria-hidden="true"
+            />
+          </span>
+          <div class="min-w-0">
+            <Label
+              :for="feature.management ? undefined : `${feature.id}-toggle`"
+              class="text-sm font-medium leading-5"
+            >
+              {{ feature.name }}
+            </Label>
+            <p
+              :id="`${feature.id}-description`"
+              class="text-xs leading-5 text-muted-foreground"
+            >
               {{ feature.description }}
-              <span v-if="feature.pending">
-                ({{ t("site.common.processing") }})</span
-              >
             </p>
+            <div
+              v-if="feature.id === 'queue'"
+              class="text-xs text-muted-foreground"
+            >
+              <slot name="queue-status" />
+            </div>
           </div>
         </div>
-        <Switch
-          v-if="feature.canToggle"
-          :id="`${feature.id}-toggle`"
-          :model-value="feature.enabled"
-          :disabled="feature.pending"
-          @update:model-value="handleToggle(feature)"
-        />
-      </div>
-    </div>
+        <div
+          class="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-3"
+        >
+          <span
+            role="status"
+            class="text-xs font-medium"
+            :class="
+              feature.enabled && !isPending(feature)
+                ? 'text-emerald-700 dark:text-emerald-300'
+                : 'text-muted-foreground'
+            "
+          >
+            <span class="sr-only">{{ feature.name }}</span>
+            {{
+              feature.management?.state ||
+              t(`site.laravelFeatures.${featureState(feature)}`)
+            }}
+          </span>
+          <Button
+            v-if="feature.management"
+            as-child
+            variant="outline"
+            size="sm"
+          >
+            <NuxtLink :to="feature.management.to">{{
+              feature.management.action
+            }}</NuxtLink>
+          </Button>
+          <Switch
+            v-else
+            :id="`${feature.id}-toggle`"
+            :aria-describedby="`${feature.id}-description`"
+            :model-value="feature.enabled"
+            :disabled="!canEdit || isPending(feature)"
+            @update:model-value="handleToggle(feature)"
+          />
+        </div>
+      </li>
+    </ul>
+  </section>
 
-    <FeatureConfirmationDialog
-      v-model:open="confirmDialog.open"
-      :feature-id="confirmDialog.featureId"
-      :feature-name="confirmDialog.featureName"
-      :action="confirmDialog.action"
-      :queue-count="site.queue_count ?? 0"
-      @confirm="handleConfirm"
-    />
-  </div>
+  <FeatureConfirmationDialog
+    v-model:open="confirmDialog.open"
+    :feature-id="confirmDialog.featureId"
+    :feature-name="confirmDialog.featureName"
+    :action="confirmDialog.action"
+    :queue-enabled="isFeatureEnabled('queue')"
+    @confirm="handleConfirm"
+  />
 </template>

@@ -210,6 +210,8 @@ export interface Server {
   workloads_count?: number;
 }
 
+export type LaravelResourceTab = "queues" | "scheduler" | "daemons";
+
 export interface Site extends InstallationStatus {
   id: string;
   server_id: string;
@@ -217,7 +219,7 @@ export interface Site extends InstallationStatus {
   source_control_id: string;
   address: string;
   name: string;
-  type: "laravel" | "wordpress" | "generic" | "phpmyadmin";
+  type: "laravel" | "wordpress" | "generic" | "phpmyadmin" | "static";
   typeData?: Record<string, never> | null;
   aliases?: Record<string, never> | null;
   tls_setting: string;
@@ -260,6 +262,7 @@ export interface Site extends InstallationStatus {
   features?: string[];
   enabled_features?: string[];
   pending_features?: string[];
+  manual_feature_resources?: Record<string, LaravelResourceTab> | null;
   queue_count?: number;
   url: string;
   created_at: string;
@@ -417,6 +420,13 @@ export interface SourceControl {
   login: string;
   avatar_url?: string;
   repository_count: number;
+  installation_id?: string;
+  cleanup_pending?: boolean;
+  html_url?: string;
+  status?: "active" | "reconnect_required" | "disconnected" | "suspended";
+  generation?: number;
+  selection_version?: number;
+  repositories?: Repository[];
 }
 
 export interface Repository {
@@ -427,6 +437,9 @@ export interface Repository {
   html_url: string;
   public: boolean;
   ssh_url?: string;
+  github_repository_id?: string;
+  source_control_id?: string;
+  version?: number;
 }
 
 export interface Subscription {

@@ -192,7 +192,9 @@ export const useSiteQueueEvents = (
   return useTeamChannelEvents(
     teamId,
     [
+      "queue.created",
       "queue.installed",
+      "queue.installation_failed",
       "queue.uninstalled",
       "queue.restarted",
       "queues.synced",
@@ -203,6 +205,24 @@ export const useSiteQueueEvents = (
     options,
   );
 };
+
+export const useSiteRuntimeResourceEvents = (
+  teamId: string | Ref<string>,
+  onEvent: ChannelEventHandler,
+) =>
+  useTeamChannelEvents(
+    teamId,
+    [
+      "cron.created",
+      "cron.updated",
+      "cron.deleted",
+      "cron.installed",
+      "cron.uninstalled",
+      "daemon.installed",
+      "daemon.uninstalled",
+    ],
+    onEvent,
+  );
 
 export const useDaemonEvents = (
   teamId: string | Ref<string>,
@@ -236,6 +256,17 @@ export const useSiteEvents = (
       "site.deletion_failed",
       "site.installed",
       "site.installation_failed",
+      "site.scheduler_enabled",
+      "site.scheduler_disabled",
+      "site.queue_enabled",
+      "site.queue_disabled",
+      "site.horizon_enabled",
+      "site.horizon_disabled",
+      "site.inertia_enabled",
+      "site.inertia_disabled",
+      "site.reverb_enabled",
+      "site.reverb_disabled",
+      "site.feature_failed",
       "site.php_version_update_requested",
       "site.php_version_updated",
       "site.php_version_update_failed",
@@ -288,6 +319,19 @@ export const useServerEvents = (
       "server.provisioning_cleanup_complete",
       "server.cleanup_failed",
     ],
+    onEvent,
+    options,
+  );
+};
+
+export const useSystemUpdateEvents = (
+  teamId: string | Ref<string>,
+  onEvent: ChannelEventHandler,
+  options?: ChannelEventsOptions,
+) => {
+  return useTeamChannelEvents(
+    teamId,
+    ["server.system_updates.updated", "server.reboot.updated"],
     onEvent,
     options,
   );

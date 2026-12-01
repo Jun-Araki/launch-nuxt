@@ -445,6 +445,12 @@ const advancedSubTabs = computed(() => {
     query: "services",
     icon: "lucide:cog",
   });
+  tabs.push({
+    value: "system-updates",
+    label: navLabel("systemUpdates"),
+    query: "system-updates",
+    icon: "lucide:shield-check",
+  });
   // Docker-only: Traefik config editing sits under Advanced rather than
   // as a top-level tab — admins occasionally inspect it, but it's not a
   // day-to-day workflow.
@@ -1092,8 +1098,6 @@ const serverConnected = ref(false);
 const serverProvider = ref<string | null>(null);
 const serverStatus = ref<string | null>(null);
 const serverType = ref<string | null>(null);
-const serverProvisionCommand = ref<string | null>(null);
-const showProvisionDialog = ref(false);
 
 // Site data for detail page
 const siteAddress = ref<string | null>(null);
@@ -1283,7 +1287,6 @@ const applyServerData = (data: {
   provider: string;
   status: string;
   type: string;
-  provision_command?: string;
 }) => {
   serverName.value = data.name;
   serverIp.value = data.public_ipv4;
@@ -1292,7 +1295,6 @@ const applyServerData = (data: {
   serverProvider.value = data.provider;
   serverStatus.value = data.status;
   serverType.value = data.type;
-  serverProvisionCommand.value = data.provision_command || null;
 };
 
 // Fetch server info when on server / site / project detail page.
@@ -1323,7 +1325,6 @@ watch(
                 provider: string;
                 status: string;
                 type: string;
-                provision_command?: string;
               };
             }>(`/servers/${sId}`);
             if (!current) return;
@@ -1355,7 +1356,6 @@ watch(
                 provider: string;
                 status: string;
                 type: string;
-                provision_command?: string;
               };
             }>(`/servers/${sId}`),
             $api<{ data: { address: string; type: string; url: string } }>(
@@ -1391,7 +1391,6 @@ watch(
                 provider: string;
                 status: string;
                 type: string;
-                provision_command?: string;
               };
             }>(`/servers/${sId}`),
             $api<{ data: { name: string } }>(
@@ -1417,7 +1416,6 @@ watch(
         serverProvider.value = null;
         serverStatus.value = null;
         serverType.value = null;
-        serverProvisionCommand.value = null;
         siteAddress.value = null;
         siteType.value = null;
         currentServerPublicIp.value = null;
@@ -1589,7 +1587,10 @@ const isDnsTabActive = (tabPath: string) => {
 // Show provision button for custom servers that need provisioning
 const showProvisionButton = computed(() => {
   return (
-    serverProvider.value === "custom_server" && serverStatus.value === "new"
+    canEdit.value &&
+    serverId.value &&
+    serverProvider.value === "custom_server" &&
+    ["new", "awaiting_connection"].includes(serverStatus.value || "")
   );
 });
 
@@ -2219,7 +2220,7 @@ const navigateTo = (path: string) => {
             variant="outline"
             size="sm"
             class="border-amber-500/50 text-amber-600 hover:bg-amber-50 dark:border-amber-500/30 dark:text-amber-400 dark:hover:bg-amber-950/50"
-            @click="showProvisionDialog = true"
+            @click="navigateTo(`/servers?provision=${serverId}`)"
           >
             <Icon name="lucide:terminal" class="mr-2 h-4 w-4" />
             {{ actionLabel("provision") }}
@@ -2299,12 +2300,14 @@ const navigateTo = (path: string) => {
 
     <!-- Site Detail Navigation -->
     <div v-if="showSiteTabs" class="px-4 lg:px-8">
-      <div class="flex items-center justify-between py-2">
+      <div
+        class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2"
+      >
         <!-- Breadcrumb: Servers / ServerName / SiteAddress -->
-        <div class="flex items-center gap-3">
+        <div class="flex min-w-0 max-w-full items-center gap-2 sm:gap-3">
           <NuxtLink
             to="/servers"
-            class="flex items-center gap-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+            class="flex shrink-0 items-center gap-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
           >
             <Server class="h-4 w-4" />
             {{ navLabel("servers") }}
@@ -2312,23 +2315,27 @@ const navigateTo = (path: string) => {
           <span class="text-muted-foreground">/</span>
           <NuxtLink
             :to="`/servers/${serverId}`"
-            class="flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+            class="flex min-w-0 items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
           >
             <span
-              class="h-2 w-2 rounded-full"
+              class="size-2 shrink-0 rounded-full"
               :class="serverConnected ? 'bg-emerald-500' : 'bg-red-500'"
             />
-            {{ serverName || t("common.loading") }}
+            <span class="truncate" :title="serverName || undefined">{{
+              serverName || t("common.loading")
+            }}</span>
           </NuxtLink>
           <span class="text-muted-foreground">/</span>
-          <div class="flex items-center gap-2">
-            <Globe class="h-4 w-4 text-muted-foreground" />
-            <span class="text-sm font-medium">{{
-              siteAddress || t("common.loading")
-            }}</span>
+          <div class="flex min-w-0 items-center gap-2">
+            <Globe class="size-4 shrink-0 text-muted-foreground" />
+            <span
+              class="truncate text-sm font-medium"
+              :title="siteAddress || undefined"
+              >{{ siteAddress || t("common.loading") }}</span
+            >
             <span
               v-if="siteType"
-              class="rounded bg-muted px-2 py-0.5 text-xs font-medium"
+              class="hidden shrink-0 rounded bg-muted px-2 py-0.5 text-xs font-medium sm:inline"
             >
               {{ siteTypeLabels[siteType] || siteType }}
             </span>
@@ -2337,13 +2344,13 @@ const navigateTo = (path: string) => {
               :href="siteUrl"
               target="_blank"
               rel="noreferrer"
-              class="text-muted-foreground hover:text-foreground"
+              class="shrink-0 text-muted-foreground hover:text-foreground"
             >
               <Icon name="lucide:external-link" class="h-4 w-4" />
             </a>
           </div>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <SharedLogsSheet
             v-if="serverId && siteId"
             :server-id="serverId"
@@ -2917,13 +2924,5 @@ const navigateTo = (path: string) => {
     </div>
 
     <SettingsSheet />
-
-    <!-- Provision Command Dialog -->
-    <ServerProvisionCommandDialog
-      v-if="serverId && serverProvisionCommand"
-      v-model:open="showProvisionDialog"
-      :server-id="serverId"
-      :provision-command="serverProvisionCommand"
-    />
   </nav>
 </template>

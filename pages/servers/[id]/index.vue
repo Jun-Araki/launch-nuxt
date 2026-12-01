@@ -104,6 +104,7 @@ const validSubTabs = [
   "ssh-keys",
   "packages",
   "services",
+  "system-updates",
   "traefik",
   "maintenance",
 ];
@@ -265,7 +266,7 @@ onMounted(async () => {
     </div>
 
     <div v-else-if="activeTab === 'metrics'">
-      <ServerShowMetrics :server="server" />
+      <ServerShowMetrics :key="server.id" :server="server" />
     </div>
 
     <div v-else-if="activeTab === 'databases'">

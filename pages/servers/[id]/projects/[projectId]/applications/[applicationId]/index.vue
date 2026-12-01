@@ -214,6 +214,9 @@ useDockerApplicationEvents(
     />
 
     <ApplicationDeployments
+      :log-task="
+        typeof route.query.run === 'string' ? route.query.run : undefined
+      "
       v-else-if="subTab === 'deployments'"
       :application="app"
     />

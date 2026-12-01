@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import { Switch } from "~/components/ui/switch";
-import { Label } from "~/components/ui/label";
 
 interface Props {
   serverId: string;
   siteId: string;
   autoDeployment?: boolean;
+  hideLabel?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -16,7 +16,7 @@ const { t } = useI18n();
 const { canEdit } = useCan();
 
 const emit = defineEmits<{
-  updated: [];
+  updated: [enabled: boolean];
 }>();
 
 const isEnabled = ref(props.autoDeployment);
@@ -42,7 +42,7 @@ const toggleAutodeploy = async (enabled: boolean) => {
     toast.success(
       enabled ? t("site.autoDeploy.enabled") : t("site.autoDeploy.disabled"),
     );
-    emit("updated");
+    emit("updated", enabled);
   } catch (error: unknown) {
     const err = error as { data?: { message?: string } };
     toast.error(err.data?.message || t("site.autoDeploy.updateFailed"));
@@ -53,14 +53,15 @@ const toggleAutodeploy = async (enabled: boolean) => {
 </script>
 
 <template>
-  <div v-if="canEdit" class="flex items-center gap-2">
+  <label v-if="canEdit" class="inline-flex items-center gap-2">
     <Switch
+      :aria-label="t('site.autoDeploy.label')"
       :model-value="isEnabled"
       :disabled="isLoading"
       @update:model-value="toggleAutodeploy"
     />
-    <Label class="text-sm text-muted-foreground">{{
-      t("site.autoDeploy.label")
-    }}</Label>
-  </div>
+    <span v-if="!hideLabel" class="text-sm text-muted-foreground">
+      {{ t("site.autoDeploy.label") }}
+    </span>
+  </label>
 </template>

@@ -17,11 +17,11 @@ interface Props {
   featureId: string;
   featureName: string;
   action: "enable" | "disable";
-  queueCount: number;
+  queueEnabled: boolean;
 }
 
 const props = defineProps<Props>();
-const { locale, t } = useI18n();
+const { t } = useI18n();
 
 const emit = defineEmits<{
   "update:open": [value: boolean];
@@ -34,9 +34,19 @@ const emit = defineEmits<{
   ];
 }>();
 
-const deleteQueues = ref(true);
+const deleteQueues = ref(false);
 const configureEnv = ref(true);
 const updateCaddyfile = ref(true);
+
+watch(
+  () => props.open,
+  (open) => {
+    if (!open) return;
+    deleteQueues.value = false;
+    configureEnv.value = true;
+    updateCaddyfile.value = true;
+  },
+);
 
 const dialogTitle = computed(() => {
   return t(
@@ -68,17 +78,11 @@ const dialogDescription = computed(() => {
   });
 });
 
-const formattedQueueCount = computed(() =>
-  new Intl.NumberFormat(locale.value === "ja" ? "ja-JP" : "en-US").format(
-    props.queueCount,
-  ),
-);
-
 const showDeleteQueuesOption = computed(() => {
   return (
     props.featureId === "horizon" &&
     props.action === "enable" &&
-    props.queueCount > 0
+    props.queueEnabled
   );
 });
 
@@ -91,6 +95,7 @@ const showUpdateCaddyfileOption = computed(() => {
 });
 
 function handleConfirm() {
+  if (showDeleteQueuesOption.value && !deleteQueues.value) return;
   const options: {
     delete_queues?: boolean;
     configure_env?: boolean;
@@ -134,42 +139,44 @@ function handleClose(open: boolean) {
         "
         class="space-y-3 py-2"
       >
-        <div v-if="showDeleteQueuesOption" class="flex items-center gap-2">
+        <div
+          v-if="showDeleteQueuesOption"
+          class="flex items-start gap-3 rounded-md border bg-muted/30 p-3"
+        >
           <Checkbox
             id="delete-queues"
-            :checked="deleteQueues"
-            @update:checked="deleteQueues = !!$event"
+            :model-value="deleteQueues"
+            @update:model-value="deleteQueues = $event === true"
           />
-          <Label for="delete-queues" class="text-sm font-normal">
-            {{
-              t(
-                queueCount === 1
-                  ? "site.featureDialog.deleteQueuesOne"
-                  : "site.featureDialog.deleteQueuesOther",
-                { count: formattedQueueCount },
-              )
-            }}
+          <Label for="delete-queues" class="text-sm font-medium leading-5">
+            {{ t("site.featureDialog.replaceQueueFeature") }}
           </Label>
         </div>
 
-        <div v-if="showConfigureEnvOption" class="flex items-center gap-2">
+        <div
+          v-if="showConfigureEnvOption"
+          class="flex items-start gap-3 rounded-md border bg-muted/30 p-3"
+        >
           <Checkbox
             id="configure-env"
-            :checked="configureEnv"
-            @update:checked="configureEnv = !!$event"
+            :model-value="configureEnv"
+            @update:model-value="configureEnv = $event === true"
           />
-          <Label for="configure-env" class="text-sm font-normal">
+          <Label for="configure-env" class="text-sm font-medium leading-5">
             {{ t("site.featureDialog.configureEnv") }}
           </Label>
         </div>
 
-        <div v-if="showUpdateCaddyfileOption" class="flex items-center gap-2">
+        <div
+          v-if="showUpdateCaddyfileOption"
+          class="flex items-start gap-3 rounded-md border bg-muted/30 p-3"
+        >
           <Checkbox
             id="update-caddyfile"
-            :checked="updateCaddyfile"
-            @update:checked="updateCaddyfile = !!$event"
+            :model-value="updateCaddyfile"
+            @update:model-value="updateCaddyfile = $event === true"
           />
-          <Label for="update-caddyfile" class="text-sm font-normal">
+          <Label for="update-caddyfile" class="text-sm font-medium leading-5">
             {{ t("site.featureDialog.updateCaddyfile") }}
           </Label>
         </div>
@@ -177,7 +184,10 @@ function handleClose(open: boolean) {
 
       <AlertDialogFooter>
         <AlertDialogCancel>{{ t("site.common.cancel") }}</AlertDialogCancel>
-        <AlertDialogAction @click="handleConfirm">
+        <AlertDialogAction
+          :disabled="showDeleteQueuesOption && !deleteQueues"
+          @click="handleConfirm"
+        >
           {{
             action === "enable"
               ? t("site.featureDialog.enable")
