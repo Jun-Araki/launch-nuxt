@@ -50,10 +50,13 @@ jobs:
           npm install --no-save --package-lock=false --ignore-scripts playwright@1.57.0
           npx playwright install --with-deps chromium
       - name: Capture real routes with sample API data
-        run: node scripts/capture-scripts.cjs
+        run: |
+          for theme in light dark; do
+            LAUNCHCTL_CAPTURE_THEME="$theme" LAUNCHCTL_CAPTURE_OUTPUT="$LAUNCHCTL_CAPTURE_OUTPUT/$theme" node scripts/capture-scripts.cjs
+          done
       - name: Upload screenshots and capture report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scripts-screenshots-${{ github.sha }}
           path: artifacts/scripts-screenshots/

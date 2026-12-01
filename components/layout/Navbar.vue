@@ -1068,7 +1068,7 @@ const isDnsSettingsPage = computed(() => {
 const serverId = computed(() => {
   // Match both /servers/:id and /servers/:id/sites/:siteId
   const serverMatch = route.path.match(/^\/servers\/([^/]+)(?:\/|$)/);
-  return serverMatch ? serverMatch[1] : null;
+  return serverMatch && serverMatch[1] !== "create" ? serverMatch[1] : null;
 });
 
 const siteId = computed(() => {

@@ -68,6 +68,8 @@ async function startApp(appDir, baseURL) {
 
 async function main() {
   if (process.argv.includes('--check')) return checkFixtures();
+  const theme = process.env.LAUNCHCTL_CAPTURE_THEME || 'light';
+  if (!['light', 'dark'].includes(theme)) throw new Error('Unsupported capture theme');
   const playwright = loadPlaywright();
   const appDir = path.resolve(process.env.LAUNCHCTL_CAPTURE_APP_DIR || path.join(__dirname, '..'));
   const baseURL = process.env.LAUNCHCTL_CAPTURE_URL || 'http://127.0.0.1:47831';
@@ -75,7 +77,7 @@ async function main() {
   if (!['127.0.0.1', 'localhost', '[::1]'].includes(new URL(baseURL).hostname)) throw new Error('Capture requires a local Nuxt URL.');
   const outputDir = path.resolve(process.env.LAUNCHCTL_CAPTURE_OUTPUT || path.join(__dirname, '../../artifacts/scripts-preview/screenshots'));
   await fs.mkdir(outputDir, { recursive: true });
-  const report = { appDir, baseURL, sampleData: true, captures: [], mockedMutations: [], blockedMutations: [], unknownAPI: [], pageErrors: [] };
+  const report = { theme, appDir, baseURL, sampleData: true, captures: [], mockedMutations: [], blockedMutations: [], unknownAPI: [], pageErrors: [] };
   const session = fixtures.createSession();
   let app, browser, page;
   try {
@@ -83,10 +85,10 @@ async function main() {
     const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
     const executablePath = process.env.CHROME_BIN || (existsSync(chrome) ? chrome : undefined);
     browser = await playwright.chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) });
-    const context = await browser.newContext({ viewport: { width: 1440, height: 1100 }, deviceScaleFactor: 2, locale: 'en-US', timezoneId: 'UTC', colorScheme: 'light', reducedMotion: 'reduce', serviceWorkers: 'block' });
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1100 }, deviceScaleFactor: 2, locale: 'en-US', timezoneId: 'UTC', colorScheme: theme, reducedMotion: 'reduce', serviceWorkers: 'block' });
     await context.addCookies(fixtures.cookiesFor(baseURL));
-    await context.addInitScript(() => {
-      localStorage.setItem('nuxt-color-mode', 'light');
+    await context.addInitScript(theme => {
+      localStorage.setItem('nuxt-color-mode', theme);
       class PreviewSocket extends EventTarget {
         static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3;
         CONNECTING = 0; OPEN = 1; CLOSING = 2; CLOSED = 3;
@@ -96,7 +98,7 @@ async function main() {
         close() { this.readyState = 3; const event = new CloseEvent('close', { code: 1000, wasClean: true }); this.dispatchEvent(event); this.onclose?.(event); }
       }
       window.WebSocket = PreviewSocket;
-    });
+    }, theme);
     await context.route('**/*', async route => {
       const request = route.request(), url = new URL(request.url());
       const method = request.method();
@@ -173,7 +175,7 @@ async function main() {
     await capture('10-inline-cron-script.png', false);
     await page.keyboard.press('Escape');
     await navigate('/servers/demo-server?tab=schedulers');
-    await page.getByText(fixtures.scripts[1].name, { exact: true }).waitFor();
+    await page.getByRole('row').filter({ hasText: fixtures.scripts[1].name }).waitFor();
     await capture('11-scheduler-list.png');
     await page.getByRole('row').filter({ hasText: fixtures.scripts[1].name }).getByRole('button', { name: 'Edit', exact: true }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Use latest library version', exact: true }).waitFor();

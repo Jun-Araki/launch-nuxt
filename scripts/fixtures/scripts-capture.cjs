@@ -40,6 +40,7 @@ const crons = [
   { id: 'cron-command', server_id: server.id, source: 'command', command: 'php /home/captain/example.com/artisan schedule:run', user: 'captain', expression: '* * * * *', frequency: '* * * * *', installed_at: timestamp },
 ];
 const responses = new Map([
+  ['/actions/active', []],
   ['/auth/user', user], ['/teams', [team]], ['/platform/updates', []], ['/scripts', scripts], ['/servers', [server]],
   ['/servers/create-options', createOptions], ['/server-providers', [{ id: 'demo-provider', profile: 'Production', provider: 'digitalocean', connected: true, created_at: timestamp }]],
   ['/ssh-keys', []], ['/servers/demo-server', server], ['/servers/demo-server/sites', []], ['/servers/demo-server/crons', crons],
