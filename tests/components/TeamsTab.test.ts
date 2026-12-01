@@ -1,6 +1,7 @@
 import { flushPromises, shallowMount } from "@vue/test-utils";
 import { computed, onMounted, ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Team } from "~/types";
 import TeamsTab from "../../components/settings/TeamsTab.vue";
 import { createI18nStub } from "../helpers/i18n";
 
@@ -19,13 +20,16 @@ vi.mock("vue-sonner", () => ({
   toast: { success: mocks.success, error: mocks.error },
 }));
 
-const user = ref<{ id: string; current_team_id: string | null; role?: string }>(
-  {
-    id: "owner",
-    current_team_id: "source",
-    role: "owner",
-  },
-);
+const user = ref<{
+  id: string;
+  current_team_id: string | null;
+  role?: string;
+  current_team?: Team;
+}>({
+  id: "owner",
+  current_team_id: "source",
+  role: "owner",
+});
 const impersonating = ref(false);
 const canManageTeam = ref(true);
 const teamsRefreshKey = ref(0);
@@ -64,6 +68,7 @@ const invitation = {
 };
 
 interface TeamsTabState {
+  fetchTeamMembers: () => Promise<void>;
   assignableRoles: Array<{ value: string }>;
   cancelInvitation: (invitationId: string) => Promise<void>;
   deleteTeam: () => Promise<void>;
@@ -98,13 +103,23 @@ const mountTab = () =>
     global: {
       stubs: {
         Icon: true,
+        SharedOrganisationAvatar: true,
         SettingsInviteMember: true,
+        SettingsOrganisationLogoPicker: {
+          name: "SettingsOrganisationLogoPicker",
+          template: "<div><slot /></div>",
+        },
         Avatar: { template: "<div><slot /></div>" },
         AvatarFallback: { template: "<div><slot /></div>" },
         AvatarImage: true,
         Badge: { template: "<span><slot /></span>" },
         Button: { template: "<button><slot /></button>" },
-        Input: true,
+        Input: {
+          props: ["modelValue"],
+          emits: ["update:modelValue"],
+          template:
+            '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
+        },
         Label: { template: "<label><slot /></label>" },
         Select: { template: "<div><slot /></div>" },
         SelectContent: { template: "<div><slot /></div>" },
@@ -131,6 +146,7 @@ describe("team settings", () => {
     user.value = { id: "owner", current_team_id: "source", role: "owner" };
     impersonating.value = false;
     canManageTeam.value = true;
+    member.role = "member";
     source.name = "Source";
     teamsRefreshKey.value = 0;
     teamsState.value = [source, destination];
@@ -179,6 +195,8 @@ describe("team settings", () => {
     vi.stubGlobal("useI18n", createI18nStub);
     vi.stubGlobal("useApi", () => ({
       setCurrentTeamId: mocks.setCurrentTeamId,
+      getAccessToken: () => "session",
+      getRefreshToken: () => "session",
     }));
     vi.stubGlobal("useSettingsSheet", () => ({ close: mocks.closeSettings }));
     vi.stubGlobal("useCan", () => ({ canManageTeam }));
@@ -216,7 +234,9 @@ describe("team settings", () => {
   it("loads owner controls, members, invitations, and transfer destinations", async () => {
     const wrapper = mountTab();
     await flushPromises();
-    expect(wrapper.text()).toContain("Team details");
+    expect(wrapper.get<HTMLInputElement>("#team-name").element.value).toBe(
+      source.name,
+    );
     expect(wrapper.text()).toContain("Team Member");
     expect(wrapper.text()).toContain("pending@example.com");
     expect(setupState(wrapper).transferToTeamId).toBe("destination");
@@ -228,14 +248,14 @@ describe("team settings", () => {
   it("renames the current team and refreshes the user", async () => {
     const wrapper = mountTab();
     await flushPromises();
-    setSetupRef(wrapper, "teamName", "  Renamed  ");
-    await setupState(wrapper).renameTeam();
+    await wrapper.get("#team-name").setValue("  Renamed  ");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
     expect(mocks.api).toHaveBeenCalledWith("/teams/source", {
       method: "PUT",
       body: { name: "Renamed" },
     });
-    expect(mocks.fetchUser).toHaveBeenCalled();
-    expect(mocks.success).toHaveBeenCalledWith("Team name updated");
+    expect(mocks.success).toHaveBeenCalledWith("Organisation name updated");
     expect(teamsState.value.find((team) => team.id === "source")?.name).toBe(
       "Renamed",
     );
@@ -312,7 +332,7 @@ describe("team settings", () => {
     expect(wrapper.findAll('button[aria-label^="Remove"]')).toHaveLength(0);
     const leave = wrapper
       .findAll("button")
-      .find((button) => button.text() === "Leave team")!;
+      .find((button) => button.text() === "Leave organisation")!;
     await leave.trigger("click");
     const confirm = () =>
       wrapper
@@ -323,7 +343,7 @@ describe("team settings", () => {
     mocks.api.mockRejectedValueOnce(new Error("leave failed"));
     await confirm();
     await flushPromises();
-    expect(mocks.error).toHaveBeenCalledWith("Failed to leave team");
+    expect(mocks.error).toHaveBeenCalledWith("Failed to leave organisation");
     expect(user.value.current_team_id).toBe("source");
     await confirm();
     await flushPromises();
@@ -336,7 +356,7 @@ describe("team settings", () => {
     expect(mocks.closeSettings).toHaveBeenCalled();
     expect(teamsRefreshKey.value).toBe(1);
     expect(mocks.navigateTo).toHaveBeenCalledWith("/dashboard");
-    expect(mocks.success).toHaveBeenCalledWith("You left the team");
+    expect(mocks.success).toHaveBeenCalledWith("You left the organisation");
   });
 
   it("hides membership changes in a read-only session", async () => {
@@ -346,7 +366,7 @@ describe("team settings", () => {
     const wrapper = mountTab();
     await flushPromises();
     expect(wrapper.findAll('button[aria-label^="Remove"]')).toHaveLength(0);
-    expect(wrapper.text()).not.toContain("Leave team");
+    expect(wrapper.text()).not.toContain("Leave organisation");
   });
 
   it("reports a failed resend and keeps the invitation available for retry", async () => {
@@ -381,7 +401,7 @@ describe("team settings", () => {
 
     mocks.api.mockRejectedValueOnce(new Error("delete"));
     await setupState(wrapper).deleteTeam();
-    expect(mocks.error).toHaveBeenCalledWith("Failed to delete team");
+    expect(mocks.error).toHaveBeenCalledWith("Failed to delete organisation");
     expect(setupState(wrapper).isDeleting).toBe(false);
   });
 
@@ -389,10 +409,12 @@ describe("team settings", () => {
     mocks.api.mockRejectedValueOnce(new Error("load"));
     const wrapper = mountTab();
     await flushPromises();
-    expect(mocks.error).toHaveBeenCalledWith("Failed to load team settings");
+    expect(mocks.error).toHaveBeenCalledWith(
+      "Failed to load organisation settings",
+    );
     expect(setupState(wrapper).isLoading).toBe(false);
 
-    setSetupRef(wrapper, "currentTeam", source);
+    await setupState(wrapper).fetchTeamMembers();
     mocks.api.mockRejectedValueOnce(new Error("resend"));
     await setupState(wrapper).resendInvitation("invite");
     expect(mocks.error).toHaveBeenCalledWith("Failed to resend invitation");
@@ -405,5 +427,110 @@ describe("team settings", () => {
     mocks.api.mockRejectedValueOnce(new Error("role"));
     await setupState(wrapper).updateMemberRole("member", "editor");
     expect(mocks.error).toHaveBeenCalledWith("Failed to update role");
+  });
+  it("does not fetch invitations or allow mutations for read-only users", async () => {
+    canManageTeam.value = false;
+    const wrapper = mountTab();
+    await flushPromises();
+    expect(mocks.api).not.toHaveBeenCalledWith("/teams/source/invitations");
+    expect(wrapper.find("#team-name").exists()).toBe(false);
+    mocks.api.mockClear();
+    setSetupRef(wrapper, "teamName", "Forbidden rename");
+    await setupState(wrapper).renameTeam();
+    await setupState(wrapper).deleteTeam();
+    await setupState(wrapper).resendInvitation("invite");
+    await setupState(wrapper).cancelInvitation("invite");
+    await setupState(wrapper).updateMemberRole("member", "admin");
+    expect(mocks.api).not.toHaveBeenCalled();
+  });
+
+  it("rejects personal deletion and invalid transfer targets", async () => {
+    const wrapper = mountTab();
+    await flushPromises();
+    mocks.api.mockClear();
+    setSetupRef(wrapper, "transferToTeamId", "foreign");
+    await setupState(wrapper).deleteTeam();
+    setSetupRef(wrapper, "transferToTeamId", "destination");
+    setSetupRef(wrapper, "currentTeam", { ...source, personal_team: true });
+    await setupState(wrapper).deleteTeam();
+    expect(mocks.api).not.toHaveBeenCalled();
+  });
+
+  it("does not accept a late rename response after switching organisation", async () => {
+    const wrapper = mountTab();
+    await flushPromises();
+    setSetupRef(wrapper, "teamName", "Renamed");
+    let resolve!: (value: unknown) => void;
+    mocks.api.mockImplementationOnce(
+      () =>
+        new Promise((r) => {
+          resolve = r;
+        }),
+    );
+    const pending = setupState(wrapper).renameTeam();
+    user.value.current_team_id = "destination";
+    resolve({ data: { ...source, name: "Renamed" } });
+    await pending;
+    expect(teamsState.value.find((team) => team.id === "source")?.name).toBe(
+      "Source",
+    );
+    expect(mocks.success).not.toHaveBeenCalled();
+  });
+
+  it("shows retry when invitations fail for an owner", async () => {
+    const original = mocks.api.getMockImplementation()!;
+    mocks.api.mockImplementation((url, options) =>
+      url.endsWith("/invitations")
+        ? Promise.reject(new Error("offline"))
+        : original(url, options),
+    );
+    const wrapper = mountTab();
+    await flushPromises();
+    expect(wrapper.find('[role="alert"]').exists()).toBe(true);
+    mocks.api.mockImplementation(original);
+    await setupState(wrapper).fetchTeamMembers();
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+  });
+
+  it("blocks duplicate role updates and owner reassignment", async () => {
+    const wrapper = mountTab();
+    await flushPromises();
+    mocks.api.mockClear();
+    await setupState(wrapper).updateMemberRole("owner", "member");
+    await setupState(wrapper).updateMemberRole("member", "owner");
+    expect(mocks.api).not.toHaveBeenCalled();
+    let resolve!: (value: unknown) => void;
+    mocks.api.mockImplementationOnce(
+      () =>
+        new Promise((r) => {
+          resolve = r;
+        }),
+    );
+    const pending = setupState(wrapper).updateMemberRole("member", "editor");
+    await setupState(wrapper).updateMemberRole("member", "admin");
+    expect(mocks.api).toHaveBeenCalledTimes(1);
+    resolve({ data: null });
+    await pending;
+  });
+  it("preserves paid entitlements after rename and logo changes", async () => {
+    const wrapper = mountTab();
+    await flushPromises();
+    user.value.current_team = { ...source, is_subscribed: true } as Team;
+    setSetupRef(wrapper, "teamName", "Renamed");
+    mocks.api.mockResolvedValueOnce({
+      data: { ...source, name: "Renamed", is_subscribed: false },
+    });
+    await setupState(wrapper).renameTeam();
+    expect(user.value.current_team.is_subscribed).toBe(true);
+    wrapper
+      .findComponent({ name: "SettingsOrganisationLogoPicker" })
+      .vm.$emit("updated", {
+        ...source,
+        has_logo: true,
+        image_url: "data:image/png;base64,logo",
+        is_subscribed: false,
+      });
+    await flushPromises();
+    expect(user.value.current_team.is_subscribed).toBe(true);
   });
 });

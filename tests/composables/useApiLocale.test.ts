@@ -73,6 +73,19 @@ describe("API locale headers", () => {
     expect(states.get("auth_session_version")?.value).toBe(3);
   });
 
+  it("lets the browser supply the multipart boundary while preserving auth headers", async () => {
+    cookies.set("auth_token", { value: "token" });
+    fetchMock.mockResolvedValue({ data: {} });
+    const body = new FormData();
+    body.append("logo", new File(["png"], "logo.png", { type: "image/png" }));
+    await useApi().post("/teams/source/logo", body);
+    const options = fetchMock.mock.calls[0][1];
+    expect(options.body).toBe(body);
+    expect(options.headers).not.toHaveProperty("Content-Type");
+    expect(options.headers.Authorization).toBe("Bearer token");
+    expect(options.headers["Accept-Language"]).toBe("ja");
+  });
+
   it("adds the effective locale to regular API requests", async () => {
     fetchMock.mockResolvedValue({ success: true, data: {} });
 
@@ -196,27 +209,30 @@ describe("API locale headers", () => {
   it.each([
     ["membership", { data: { code: "team.not_member" } }],
     ["subscription", { response: { status: 402 } }],
-  ])("ignores a stale %s error after the session changes", async (_kind, error) => {
-    cookies.set("auth_token", { value: "same-access-token" });
-    cookies.set("auth_refresh_token", { value: "original-session" });
-    cookies.set("current_team_id", { value: "team-id" });
-    activeUser.value = {
-      current_team_id: "team-id",
-      current_team: { is_subscribed: true },
-      role: "owner",
-    };
-    fetchMock.mockImplementationOnce(async () => {
-      cookies.get("auth_refresh_token")!.value = "replacement-session";
-      throw error;
-    });
+  ])(
+    "ignores a stale %s error after the session changes",
+    async (_kind, error) => {
+      cookies.set("auth_token", { value: "same-access-token" });
+      cookies.set("auth_refresh_token", { value: "original-session" });
+      cookies.set("current_team_id", { value: "team-id" });
+      activeUser.value = {
+        current_team_id: "team-id",
+        current_team: { is_subscribed: true },
+        role: "owner",
+      };
+      fetchMock.mockImplementationOnce(async () => {
+        cookies.get("auth_refresh_token")!.value = "replacement-session";
+        throw error;
+      });
 
-    await expect(useApi().get("/servers")).rejects.toBe(error);
-    expect(cookies.get("current_team_id")?.value).toBe("team-id");
-    expect(activeUser.value.current_team_id).toBe("team-id");
-    expect(activeUser.value.current_team?.is_subscribed).toBe(true);
-    expect(activeUser.value.role).toBe("owner");
-    expect(navigateToMock).not.toHaveBeenCalled();
-  });
+      await expect(useApi().get("/servers")).rejects.toBe(error);
+      expect(cookies.get("current_team_id")?.value).toBe("team-id");
+      expect(activeUser.value.current_team_id).toBe("team-id");
+      expect(activeUser.value.current_team?.is_subscribed).toBe(true);
+      expect(activeUser.value.role).toBe("owner");
+      expect(navigateToMock).not.toHaveBeenCalled();
+    },
+  );
 
   it("uses stable error codes in useApiQuery response handling", () => {
     cookies.set("current_team_id", { value: "team-id" });
@@ -419,7 +435,13 @@ describe("API locale headers", () => {
     let finishA!: (value: { data: { access_token: string } }) => void;
     cookies.set("auth_token", { value: "expired-A" });
     cookies.set("auth_refresh_token", { value: "refresh-A" });
-    fetchMock.mockImplementationOnce(() => new Promise((resolve) => { finishA = resolve; }))
+    fetchMock
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishA = resolve;
+          }),
+      )
       .mockResolvedValueOnce({ data: { access_token: "new-B" } });
     const refreshingA = useApi().refreshAccessToken();
     cookies.get("auth_token")!.value = "expired-B";
@@ -431,19 +453,23 @@ describe("API locale headers", () => {
     expect(cookies.get("auth_token")!.value).toBe("new-B");
   });
 
-  it.each(["account", "team"])("rejects a successful response from an abandoned %s context", async (context) => {
-    cookies.set("auth_token", { value: "access-A" });
-    cookies.set("auth_refresh_token", { value: "refresh-A" });
-    cookies.set("current_team_id", { value: "team-A" });
-    fetchMock.mockImplementationOnce(async () => {
-      if (context === "account") {
-        cookies.get("auth_token")!.value = "access-B";
-        cookies.get("auth_refresh_token")!.value = "refresh-B";
-      } else cookies.get("current_team_id")!.value = "team-B";
-      return { data: { repositories: ["account-A-private-repo"] } };
-    });
-    await expect(useApi().get("/source-controls/connection/repositories"))
-      .rejects.toMatchObject({ name: "AbortError" });
-    expect(navigateToMock).not.toHaveBeenCalled();
-  });
+  it.each(["account", "team"])(
+    "rejects a successful response from an abandoned %s context",
+    async (context) => {
+      cookies.set("auth_token", { value: "access-A" });
+      cookies.set("auth_refresh_token", { value: "refresh-A" });
+      cookies.set("current_team_id", { value: "team-A" });
+      fetchMock.mockImplementationOnce(async () => {
+        if (context === "account") {
+          cookies.get("auth_token")!.value = "access-B";
+          cookies.get("auth_refresh_token")!.value = "refresh-B";
+        } else cookies.get("current_team_id")!.value = "team-B";
+        return { data: { repositories: ["account-A-private-repo"] } };
+      });
+      await expect(
+        useApi().get("/source-controls/connection/repositories"),
+      ).rejects.toMatchObject({ name: "AbortError" });
+      expect(navigateToMock).not.toHaveBeenCalled();
+    },
+  );
 });

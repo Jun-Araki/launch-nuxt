@@ -54,7 +54,7 @@ const mountPage = () =>
 
 const translate = (key: string, params: Record<string, unknown> = {}) => {
   const messages: Record<string, string> = {
-    "auth.invitation.teamCode": `Team code: ${String(params.code ?? "")}`,
+    "auth.invitation.teamCode": `Organisation code: ${String(params.code ?? "")}`,
     "auth.invitation.existingDescription": `Join ${String(params.team ?? "")}`,
     "auth.invitation.newDescription": `Join ${String(params.team ?? "")}`,
     "auth.invitation.defaultTeam": "the team",
@@ -114,7 +114,7 @@ describe("team invitation page", () => {
     const wrapper = mountPage();
     await flushPromises();
     expect(mocks.pageMeta).toHaveBeenCalledWith({ layout: "guest" });
-    expect(wrapper.text()).toContain("Team code: 123456");
+    expect(wrapper.text()).toContain("Organisation code: 123456");
     expect(wrapper.text()).toContain("Shared");
   });
 

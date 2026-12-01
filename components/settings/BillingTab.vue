@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onBeforeUnmount } from "vue";
 import { toast } from "vue-sonner";
 import { Button } from "~/components/ui/button";
 import { Badge } from "~/components/ui/badge";
@@ -44,6 +45,22 @@ interface Receipt {
   receipt_url: string;
 }
 
+const { user } = useAuth();
+const { canManageTeam } = useCan();
+const contextTeam = String(user.value?.current_team_id);
+const contextUser = String(user.value?.id);
+let active = true;
+onBeforeUnmount(() => {
+  active = false;
+});
+const isCurrentContext = () =>
+  active &&
+  contextTeam === String(user.value?.current_team_id) &&
+  contextUser === String(user.value?.id);
+const canManageBilling = computed(
+  () =>
+    isCurrentContext() && canManageTeam.value && user.value?.role === "owner",
+);
 const subscriptionPlans = ref<SubscriptionPlan[]>([]);
 const { locale, t } = useI18n();
 const subscriptions = ref<Subscription[]>([]);
@@ -103,19 +120,21 @@ const fetchBillingData = async () => {
         receipts: Receipt[];
       };
     }>("/billing");
+    if (!isCurrentContext()) return;
     const data = response.data;
     subscriptionPlans.value = data.subscription_plans || [];
     subscriptions.value = data.subscriptions || [];
     serverCount.value = data.server_count || 0;
     receipts.value = data.receipts || [];
   } catch {
-    toast.error(t("settings.billing.loadFailed"));
+    if (isCurrentContext()) toast.error(t("settings.billing.loadFailed"));
   } finally {
     isLoading.value = false;
   }
 };
 
 const handleCheckout = async (planId: string) => {
+  if (!canManageBilling.value) return;
   try {
     const response = await $api<{ data: { url: string } }>(
       "/billing/generate-checkout-url",
@@ -124,6 +143,7 @@ const handleCheckout = async (planId: string) => {
         body: { plan: planId },
       },
     );
+    if (!isCurrentContext()) return;
     const url = response.data?.url || (response as { url?: string }).url;
     isModalOpen.value = false;
 
@@ -141,7 +161,13 @@ const handleCheckout = async (planId: string) => {
 };
 
 const cancelSubscription = async () => {
-  if (!confirmationDialog.value || !currentSubscription.value) return;
+  if (
+    !canManageBilling.value ||
+    !confirmationDialog.value ||
+    !currentSubscription.value
+  )
+    return;
+  const subscriptionId = currentSubscription.value.id;
 
   const result = await confirmationDialog.value.show({
     title: t("settings.billing.cancelTitle", {
@@ -155,12 +181,17 @@ const cancelSubscription = async () => {
     destructive: true,
   });
 
-  if (result.ok) {
+  if (
+    result.ok &&
+    canManageBilling.value &&
+    currentSubscription.value?.id === subscriptionId
+  ) {
     try {
       await $api("/billing/cancel-subscription", {
         method: "POST",
-        body: { subscription: currentSubscription.value.id },
+        body: { subscription: subscriptionId },
       });
+      if (!isCurrentContext()) return;
       toast.success(t("settings.billing.cancelled"));
       fetchBillingData();
     } catch {
@@ -170,7 +201,13 @@ const cancelSubscription = async () => {
 };
 
 const resumeSubscription = async () => {
-  if (!confirmationDialog.value || !currentSubscription.value) return;
+  if (
+    !canManageBilling.value ||
+    !confirmationDialog.value ||
+    !currentSubscription.value
+  )
+    return;
+  const subscriptionId = currentSubscription.value.id;
 
   const result = await confirmationDialog.value.show({
     title: t("settings.billing.resumeTitle", {
@@ -183,12 +220,17 @@ const resumeSubscription = async () => {
     cancelText: t("settings.billing.cancel"),
   });
 
-  if (result.ok) {
+  if (
+    result.ok &&
+    canManageBilling.value &&
+    currentSubscription.value?.id === subscriptionId
+  ) {
     try {
       await $api("/billing/resume-subscription", {
         method: "POST",
-        body: { subscription: currentSubscription.value.id },
+        body: { subscription: subscriptionId },
       });
+      if (!isCurrentContext()) return;
       toast.success(t("settings.billing.resumed"));
       fetchBillingData();
     } catch {
@@ -198,6 +240,7 @@ const resumeSubscription = async () => {
 };
 
 const updatePaymentMethod = () => {
+  if (!canManageBilling.value) return;
   if (currentSubscription.value?.payment_method_url) {
     window.open(currentSubscription.value.payment_method_url, "_blank");
   }
@@ -210,6 +253,18 @@ onMounted(() => {
 
 <template>
   <div class="space-y-6 px-6">
+    <div class="rounded-lg border bg-muted/20 p-4">
+      <p class="text-sm font-medium">
+        {{
+          t("settings.billing.organisationTitle", {
+            organisation: user?.current_team?.name || "",
+          })
+        }}
+      </p>
+      <p class="mt-1 text-xs text-muted-foreground">
+        {{ t("settings.billing.organisationDescription") }}
+      </p>
+    </div>
     <SharedConfirmationDialog ref="confirmationDialog" />
 
     <div v-if="isLoading" class="flex items-center justify-center py-12">
@@ -343,6 +398,7 @@ onMounted(() => {
               v-if="currentSubscription?.payment_method_url"
               variant="outline"
               size="sm"
+              :disabled="!canManageBilling"
               @click="updatePaymentMethod"
             >
               {{ t("settings.billing.update") }}
@@ -382,12 +438,18 @@ onMounted(() => {
                 v-if="isEnding"
                 variant="outline"
                 size="sm"
+                :disabled="!canManageBilling"
                 @click="resumeSubscription"
               >
                 <Icon name="lucide:rotate-ccw" class="mr-1.5 h-3.5 w-3.5" />
                 {{ t("settings.billing.resume") }}
               </Button>
-              <Button variant="outline" size="sm" @click="isModalOpen = true">
+              <Button
+                variant="outline"
+                size="sm"
+                :disabled="!canManageBilling"
+                @click="isModalOpen = true"
+              >
                 <Icon
                   name="lucide:arrow-right-left"
                   class="mr-1.5 h-3.5 w-3.5"
@@ -399,6 +461,7 @@ onMounted(() => {
                 variant="ghost"
                 size="sm"
                 class="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                :disabled="!canManageBilling"
                 @click="cancelSubscription"
               >
                 {{ t("settings.billing.cancel") }}
@@ -423,7 +486,7 @@ onMounted(() => {
                 {{ t("settings.billing.subscribeDescription") }}
               </p>
             </div>
-            <Button @click="isModalOpen = true">
+            <Button :disabled="!canManageBilling" @click="isModalOpen = true">
               <Icon name="lucide:sparkles" class="mr-1.5 h-4 w-4" />
               {{ t("settings.billing.subscribeNow") }}
             </Button>

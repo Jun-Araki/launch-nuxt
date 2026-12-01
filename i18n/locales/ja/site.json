@@ -59,7 +59,9 @@
       "uninstallationFailed": "アンインストールに失敗しました",
       "notInstalled": "未インストール"
     },
-    "types": { "genericPhp": "汎用 PHP" },
+    "types": {
+      "genericPhp": "汎用 PHP"
+    },
     "index": {
       "pageTitle": "サイト",
       "emptyTitle": "サイトがありません",
@@ -318,7 +320,7 @@
       "disabled": "無効",
       "disabledDescription": "SSL/TLS 暗号化を使用しません。サイトには HTTP でのみアクセスできます",
       "stored": "保存済み証明書を使用",
-      "storedDescription": "チームの SSL 証明書ライブラリから選択します",
+      "storedDescription": "組織の SSL 証明書ライブラリから選択します",
       "custom": "カスタム証明書（直接入力）",
       "customDescription": "独自の SSL 証明書と秘密鍵を使用します",
       "storedCertificate": "保存済み証明書",

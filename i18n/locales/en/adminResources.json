@@ -3,7 +3,7 @@
     "servers": {
       "directory": "Server directory",
       "searchHint": "Search by name or IP address, then open a server to inspect its details.",
-      "allTeams": "All teams"
+      "allTeams": "All organisations"
     },
     "serverDetail": {
       "description": "Ownership, configuration, and lifecycle for this server.",

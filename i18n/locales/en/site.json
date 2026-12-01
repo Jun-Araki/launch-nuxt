@@ -59,7 +59,9 @@
       "uninstallationFailed": "Uninstallation failed",
       "notInstalled": "Not installed"
     },
-    "types": { "genericPhp": "Generic PHP" },
+    "types": {
+      "genericPhp": "Generic PHP"
+    },
     "index": {
       "pageTitle": "Sites",
       "emptyTitle": "No sites found",
@@ -318,7 +320,7 @@
       "disabled": "Disabled",
       "disabledDescription": "No SSL/TLS encryption. The site will only be accessible via HTTP",
       "stored": "Use a stored certificate",
-      "storedDescription": "Pick from your team's SSL Certificate library",
+      "storedDescription": "Pick from your organisation's SSL Certificate library",
       "custom": "Custom certificate (paste once)",
       "customDescription": "Use your own SSL certificate and private key",
       "storedCertificate": "Stored certificate",

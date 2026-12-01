@@ -1,0 +1,58 @@
+name: Organisation preview screenshots
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - ".github/workflows/organisation-preview.yml"
+      - "previews/organisations/**"
+      - "components/settings/**"
+      - "components/shared/Organisation*.vue"
+      - "components/shared/TeamSwitcher.vue"
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    if: github.head_ref == 'feat/organisations-review' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build the real Vue component preview
+        run: |
+          node_modules/.bin/tailwindcss -c tailwind.config.ts -i assets/css/main.css -o previews/organisations/styles.css --content './components/**/*.{vue,ts},./previews/organisations/*.vue' --minify
+          node previews/organisations/build.mjs
+          node previews/organisations/check.mjs
+      - name: Install isolated screenshot browser
+        run: |
+          npm install --prefix "$RUNNER_TEMP/organisation-browser" --no-package-lock playwright@1.57.0
+          "$RUNNER_TEMP/organisation-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Capture desktop and mobile screenshots
+        run: LAUNCHCTL_PLAYWRIGHT_PATH="$RUNNER_TEMP/organisation-browser/node_modules/playwright" node previews/organisations/capture.cjs
+      - name: Preserve screenshots for PR review
+        uses: actions/upload-artifact@v4
+        with:
+          name: organisation-screenshots
+          path: previews/organisations/screenshots/*.png
+          if-no-files-found: error
+      - name: Publish images on a separate review branch
+        env:
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          branch="preview/organisations-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          git switch -c "$branch"
+          git add -f previews/organisations/screenshots/*.png
+          git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Capture organisation screens from $SOURCE_SHA"
+          git push origin "$branch"
+          echo "Screenshot commit: $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"

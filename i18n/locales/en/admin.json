@@ -65,7 +65,7 @@
     },
     "serversList": {
       "pageTitle": "Admin — Servers",
-      "description": "All servers across teams. Select a server for details and ownership."
+      "description": "All servers across organisations. Select a server for details and ownership."
     },
     "overview": {
       "pageTitle": "Admin — Overview",
@@ -81,7 +81,7 @@
       "revenueTrend": "Revenue trend",
       "noRevenue": "No revenue data yet.",
       "recentPayments": "Recent payments",
-      "team": "Team",
+      "team": "Organisation",
       "amount": "Amount",
       "date": "Date",
       "noPayments": "No payments yet."
@@ -232,14 +232,14 @@
       "supportSessionReason": "Staff support session",
       "spectateFailed": "Failed to start spectate session",
       "tabs": {
-        "teams": "Teams",
+        "teams": "Organisations",
         "subscriptions": "Subscriptions",
         "servers": "Servers",
         "sites": "Sites"
       },
-      "personalTeam": "Personal team",
-      "team": "Team",
-      "noTeams": "This user does not own any teams.",
+      "personalTeam": "Personal organisation",
+      "team": "Organisation",
+      "noTeams": "This user does not own any organisations.",
       "trialEnds": "trial ends",
       "ends": "ends",
       "renews": "renews",
@@ -248,14 +248,14 @@
       "onServer": "on {server}",
       "noSites": "This user does not have any sites.",
       "staffAccess": "Staff access",
-      "staffAccessDescription": "Controls access to the admin panel. Team permissions are managed separately.",
+      "staffAccessDescription": "Controls access to the admin panel. Organisation permissions are managed separately.",
       "selfRoleGuard": "You cannot change your own staff role.",
       "regularUser": "Regular user",
       "saveRole": "Save role",
       "changeRoleTitle": "Change staff access?",
       "changeRoleDescription": "Change {email} to {role}?",
-      "grantStaffWarning": "This grants platform-wide staff access for the selected role. Team permissions are unchanged.",
-      "removeStaffWarning": "This removes access to the admin panel. The user keeps their team permissions.",
+      "grantStaffWarning": "This grants platform-wide staff access for the selected role. Organisation permissions are unchanged.",
+      "removeStaffWarning": "This removes access to the admin panel. The user keeps their organisation permissions.",
       "roleUpdated": "Staff access updated",
       "roleUpdateFailed": "Failed to update staff access",
       "demoteBeforeDelete": "Change staff access to Regular user before deleting this user.",
