@@ -8,16 +8,11 @@ const { open } = useSettingsSheet();
     <div class="flex h-16 items-center justify-between px-4 lg:px-8">
       <div class="flex min-w-0 items-center gap-3 sm:gap-5">
         <a href="#" class="shrink-0 text-xl font-bold">launchctl</a>
-        <span
-          class="text-2xl font-light text-muted-foreground/40"
-          aria-hidden="true"
-          >/</span
-        >
         <SharedOrganisationSwitcher />
       </div>
       <SharedOrganisationAvatar :name="user.name" />
     </div>
-    <div class="flex gap-8 px-4 lg:px-8">
+    <div class="flex gap-8 overflow-x-auto px-4 lg:px-8">
       <button
         v-for="(label, index) in ['Dashboard', 'Servers', 'Domains', 'Scripts']"
         :key="label"

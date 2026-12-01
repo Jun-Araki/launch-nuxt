@@ -1838,11 +1838,6 @@ const navigateTo = (path: string) => {
         <NuxtLink to="/dashboard" class="shrink-0 text-xl font-bold"
           >launchctl</NuxtLink
         >
-        <span
-          class="text-2xl font-light text-muted-foreground/40"
-          aria-hidden="true"
-          >/</span
-        >
         <ClientOnly><SharedOrganisationSwitcher /></ClientOnly>
       </div>
 

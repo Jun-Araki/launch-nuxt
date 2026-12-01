@@ -36,7 +36,8 @@ const create = () => {
       <button
         ref="trigger"
         type="button"
-        class="flex min-w-0 items-center gap-2 rounded-lg p-1.5 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        class="group flex min-w-0 max-w-full items-center rounded-lg p-1.5 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        :data-expanded="menuOpen || isSwitching"
         :aria-label="
           isSwitching
             ? t('common.organisations.switching')
@@ -51,20 +52,23 @@ const create = () => {
             current?.has_logo || current?.image_path ? current?.image_url : null
           "
         />
-        <span class="hidden min-w-0 sm:block">
-          <span
-            class="block text-[10px] uppercase tracking-widest text-muted-foreground"
-            >{{ t("common.organisations.label") }}</span
-          >
-          <span class="block max-w-40 truncate text-sm font-medium">{{
-            current?.name || t("common.organisations.select")
-          }}</span>
+        <span
+          class="flex min-w-0 max-w-0 overflow-hidden opacity-0 transition-[max-width,opacity] duration-200 ease-out group-focus-visible:max-w-48 group-focus-visible:opacity-100 group-data-[expanded=true]:max-w-48 group-data-[expanded=true]:opacity-100 motion-reduce:transition-none [@media(hover:hover)]:group-hover:max-w-48 [@media(hover:hover)]:group-hover:opacity-100"
+          aria-hidden="true"
+        >
+          <span class="flex min-w-0 items-center gap-2 pl-2">
+            <span class="max-w-40 truncate text-sm font-medium">{{
+              current?.name || t("common.organisations.select")
+            }}</span>
+            <Icon
+              :name="
+                isSwitching ? 'lucide:loader-2' : 'lucide:chevrons-up-down'
+              "
+              :class="{ 'animate-spin': isSwitching }"
+              class="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+            />
+          </span>
         </span>
-        <Icon
-          :name="isSwitching ? 'lucide:loader-2' : 'lucide:chevrons-up-down'"
-          :class="{ 'animate-spin': isSwitching }"
-          class="h-3.5 w-3.5 shrink-0 text-muted-foreground"
-        />
       </button>
     </DropdownMenuTrigger>
     <DropdownMenuContent
