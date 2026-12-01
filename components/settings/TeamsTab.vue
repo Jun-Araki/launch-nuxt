@@ -493,8 +493,10 @@ onMounted(fetchTeamMembers);
       </div>
 
       <div class="px-6 py-6 first:pt-0">
-        <div class="mb-4 flex items-center justify-between">
-          <div>
+        <div
+          class="mb-4 flex items-start justify-between gap-3 sm:items-center"
+        >
+          <div class="min-w-0">
             <h3 class="text-base font-semibold">
               {{ t("settings.teams.membersTitle") }}
             </h3>
@@ -506,6 +508,7 @@ onMounted(fetchTeamMembers);
             v-if="canManageTeam"
             variant="outline"
             size="sm"
+            class="shrink-0"
             @click="isInviteOpen = true"
           >
             <Icon name="lucide:plus" class="mr-1.5 h-4 w-4" />
@@ -513,14 +516,14 @@ onMounted(fetchTeamMembers);
           </Button>
         </div>
 
-        <div class="space-y-1">
+        <div class="space-y-2">
           <div
             v-for="member in members"
             :key="member.id"
-            class="flex items-center justify-between rounded-lg border p-3"
+            class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 rounded-lg border p-3"
           >
-            <div class="flex items-center gap-3">
-              <Avatar class="h-8 w-8">
+            <div class="flex min-w-0 items-start gap-3">
+              <Avatar class="h-8 w-8 shrink-0">
                 <AvatarImage
                   v-if="member.profile_photo_url"
                   :src="member.profile_photo_url"
@@ -529,9 +532,11 @@ onMounted(fetchTeamMembers);
                   getMemberInitials(member.name)
                 }}</AvatarFallback>
               </Avatar>
-              <div>
-                <div class="flex items-center gap-1.5">
-                  <span class="text-sm font-medium">{{ member.name }}</span>
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-baseline gap-x-1.5">
+                  <span class="break-words text-sm font-medium">{{
+                    member.name
+                  }}</span>
                   <span
                     v-if="isCurrentUser(member.id)"
                     class="text-xs text-muted-foreground"
@@ -539,13 +544,20 @@ onMounted(fetchTeamMembers);
                     {{ t("settings.teams.you") }}
                   </span>
                 </div>
-                <span class="text-xs text-muted-foreground">{{
+                <span class="block break-all text-xs text-muted-foreground">{{
                   member.email
                 }}</span>
               </div>
             </div>
 
-            <div class="flex flex-wrap items-center justify-end gap-2">
+            <div
+              class="flex flex-wrap items-center gap-2"
+              :class="
+                member.role === 'owner'
+                  ? 'justify-end'
+                  : 'col-span-2 pl-11 sm:col-span-1 sm:justify-end sm:pl-0'
+              "
+            >
               <Badge v-if="member.role === 'owner'" variant="secondary">{{
                 roleLabel(member.role)
               }}</Badge>
@@ -561,7 +573,7 @@ onMounted(fetchTeamMembers);
                   (value) => updateMemberRole(member.id, value as string)
                 "
               >
-                <SelectTrigger class="w-28 text-sm"
+                <SelectTrigger class="w-24 text-sm sm:w-28"
                   ><SelectValue
                 /></SelectTrigger>
                 <SelectContent>
@@ -599,13 +611,13 @@ onMounted(fetchTeamMembers);
         <h3 class="mb-4 text-base font-semibold">
           {{ t("settings.teams.pendingInvitations") }}
         </h3>
-        <div class="space-y-1">
+        <div class="space-y-2">
           <div
             v-for="invitation in invitations"
             :key="invitation.id"
-            class="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between"
+            class="flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-start sm:justify-between"
           >
-            <div class="flex min-w-0 items-center gap-3">
+            <div class="flex min-w-0 items-start gap-3">
               <Avatar class="h-8 w-8 shrink-0">
                 <AvatarFallback class="text-xs">
                   {{ invitation.email[0].toUpperCase() }}
@@ -627,7 +639,7 @@ onMounted(fetchTeamMembers);
             </div>
             <div
               v-if="canManageTeam"
-              class="flex shrink-0 flex-wrap items-center gap-1 self-end sm:self-auto"
+              class="flex shrink-0 flex-wrap items-center gap-1 pl-8 sm:pl-0"
             >
               <Button
                 variant="ghost"
