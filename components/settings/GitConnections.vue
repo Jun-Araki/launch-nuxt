@@ -138,12 +138,54 @@ const disconnectedCleanupAccounts = computed(() => [
       .map((connection) => connection.login),
   ),
 ]);
+// Saved metadata is visible immediately, but is never treated as verified access.
+// Only rows returned in the paginated inventory can change the submitted selection.
+const savedRepositories = computed(() => {
+  const saved = new Map(savedCandidates.value.map((repo) => [repo.github_repository_id, repo]));
+  const verified = new Map(candidates.value.map((repo) => [repo.github_repository_id, repo]));
+  for (const repo of candidates.value) {
+    if (repo.selected) saved.set(repo.github_repository_id, repo);
+  }
+  return [...saved.values()].map((repo) => ({
+    ...repo,
+    ...verified.get(repo.github_repository_id),
+    pending: !verified.has(repo.github_repository_id),
+  }));
+});
+const savedRepositoryIds = computed(() => new Set(
+  savedRepositories.value.map((repo) => repo.github_repository_id),
+));
 const visibleCandidates = computed(() => {
   const value = search.value.trim().toLowerCase();
   return candidates.value.filter((repo) =>
+    !savedRepositoryIds.value.has(repo.github_repository_id) &&
     repo.full_name.toLowerCase().includes(value),
   );
 });
+const repositoryGroups = computed(() => [
+  { key: "saved", title: "savedSelectionTitle", repositories: savedRepositories.value },
+  { key: "available", title: "addRepositories", repositories: visibleCandidates.value.map((repo) => ({ ...repo, pending: false })) },
+]);
+const selectionChanges = computed(() => ({
+  kept: savedRepositories.value.filter((repo) => selectedIds.value.includes(repo.github_repository_id)).length,
+  added: selectedIds.value.filter((id) => !savedRepositoryIds.value.has(id)).length,
+  removed: savedRepositories.value.filter((repo) => !repo.pending && !selectedIds.value.includes(repo.github_repository_id)).length,
+}));
+const unchangedConnections = computed(() => {
+  const editingId = reviewedConnectionId.value !== undefined
+    ? reviewedConnectionId.value
+    : attempt.value?.source_control_id ?? connections.value.find(
+      (connection) => installationId.value && connection.installation_id === installationId.value,
+    )?.id;
+  return visibleConnections.value.filter((connection) => connection.id !== editingId);
+});
+const repositoryStatus = (repo: GitHubRepositoryChoice & { pending: boolean }) => {
+  if (repo.pending) return "checkingAccess";
+  if (repo.unavailable) return "unavailableBadge";
+  if (savedRepositoryIds.value.has(repo.github_repository_id))
+    return selectedIds.value.includes(repo.github_repository_id) ? null : "removing";
+  return selectedIds.value.includes(repo.github_repository_id) ? "adding" : null;
+};
 const selectedCountLabel = (count: number) =>
   t(
     `settings.connections.gitAccess.${count === 1 ? "selectedCountOne" : "selectedCount"}`,
@@ -791,34 +833,60 @@ onMounted(() => {
               </SelectContent>
             </Select>
           </div>
+          <p
+            v-if="unchangedConnections.length"
+            class="text-xs leading-relaxed text-muted-foreground"
+            data-testid="github-unchanged-connections"
+          >
+            {{ t("settings.connections.gitAccess.otherConnectionsTitle") }}:
+            <span
+              v-for="(connection, index) in unchangedConnections"
+              :key="connection.id"
+              class="break-words"
+            >{{ index ? ' · ' : '' }}{{ connection.login }} ({{ selectedCountLabel(connection.repository_count) }})</span>
+          </p>
           <template v-if="installationId">
-            <div class="space-y-2">
-              <Label for="github-repository-search" class="sr-only">{{
-                t("settings.connections.gitAccess.search")
-              }}</Label>
-              <Input
-                id="github-repository-search"
-                v-model="search"
-                type="search"
-                :placeholder="t('settings.connections.gitAccess.search')"
-              />
+            <div class="space-y-4">
+              <template v-for="group in repositoryGroups" :key="group.key">
+              <section
+                v-if="group.key === 'available' || group.repositories.length"
+                class="space-y-2"
+                :aria-labelledby="`github-${group.key}-repositories-title`"
+                :data-testid="`github-${group.key}-repositories`"
+              >
+                <h4 :id="`github-${group.key}-repositories-title`" class="text-sm font-medium">
+                  {{ t(`settings.connections.gitAccess.${group.title}`) }}
+                  <span v-if="group.key === 'saved'" class="ml-1 text-muted-foreground">({{ group.repositories.length }})</span>
+                </h4>
+                <template v-if="group.key === 'available'">
+                  <Label for="github-repository-search" class="sr-only">{{
+                    t("settings.connections.gitAccess.search")
+                  }}</Label>
+                  <Input
+                    id="github-repository-search"
+                    v-model="search"
+                    type="search"
+                    :placeholder="t('settings.connections.gitAccess.search')"
+                  />
+                </template>
               <ScrollArea
-                v-if="visibleCandidates.length"
-                class="rounded-md border [&_[data-reka-scroll-area-viewport]]:h-auto [&_[data-reka-scroll-area-viewport]]:max-h-64"
+                v-if="group.repositories.length"
+                type="auto"
+                class="rounded-md border [&_[data-reka-scroll-area-viewport]]:h-auto [&_[data-reka-scroll-area-viewport]]:max-h-36"
               >
                 <div class="divide-y">
                   <div
-                    v-for="repo in visibleCandidates"
+                    v-for="repo in group.repositories"
                     :key="repo.github_repository_id"
                     class="flex items-start gap-3 p-3 transition-colors hover:bg-muted/50"
                   >
                     <Checkbox
                       :id="`github-repository-${repo.github_repository_id}`"
                       :model-value="
-                        selectedIds.includes(repo.github_repository_id)
+                        repo.pending || selectedIds.includes(repo.github_repository_id)
                       "
                       :value="repo.github_repository_id"
-                      :disabled="busy || repo.unavailable"
+                      :disabled="busy || repo.unavailable || repo.pending"
                       :aria-label="repo.full_name"
                       class="mt-0.5 shrink-0"
                       @update:model-value="toggleRepository(repo, $event)"
@@ -827,7 +895,7 @@ onMounted(() => {
                       :for="`github-repository-${repo.github_repository_id}`"
                       class="min-w-0 flex-1 cursor-pointer space-y-1 leading-5 peer-disabled:cursor-not-allowed"
                     >
-                      <span class="flex items-center gap-2">
+                      <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <span class="break-all font-normal">{{
                           repo.full_name
                         }}</span>
@@ -842,6 +910,11 @@ onMounted(() => {
                           "
                           role="img"
                         />
+                        <Badge
+                          v-if="repositoryStatus(repo)"
+                          :variant="repositoryStatus(repo) === 'removing' ? 'destructive' : 'outline'"
+                          class="shrink-0 text-xs font-normal"
+                        >{{ t(`settings.connections.gitAccess.${repositoryStatus(repo)}`) }}</Badge>
                       </span>
                       <span
                         v-if="repo.unavailable"
@@ -855,11 +928,15 @@ onMounted(() => {
                 </div>
               </ScrollArea>
               <p
-                v-else-if="candidatesLoaded"
-                class="py-6 text-center text-sm text-muted-foreground"
+                v-else-if="group.key === 'available' && candidatesLoaded"
+                class="py-2 text-sm text-muted-foreground"
               >
-                {{ t("settings.connections.gitAccess.noCandidates") }}
+                {{ t(savedRepositories.length
+                  ? "settings.connections.gitAccess.noAdditionalCandidates"
+                  : "settings.connections.gitAccess.noCandidates") }}
               </p>
+              </section>
+              </template>
               <div
                 v-if="candidatesLoading"
                 role="status"
@@ -890,8 +967,11 @@ onMounted(() => {
                 v-if="candidatesLoaded"
                 class="text-xs text-muted-foreground"
                 role="status"
+                data-testid="github-selection-changes"
               >
-                {{ selectedCountLabel(selectedIds.length) }}
+                {{ savedRepositories.length
+                  ? t("settings.connections.gitAccess.selectionChanges", selectionChanges)
+                  : selectedCountLabel(selectedIds.length) }}
               </p>
             </div>
             <Alert v-if="!selectedIds.length && candidatesLoaded">

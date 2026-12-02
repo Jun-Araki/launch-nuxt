@@ -702,7 +702,9 @@ describe("workspace GitHub selection", () => {
     select.vm.$emit("update:modelValue", "personal-installation");
     await flushPromises();
     expect(mocks.candidates).toHaveBeenCalledTimes(1);
-    expect(wrapper.text()).toContain("1 repository selected");
+    expect(wrapper.get('[data-testid="github-selection-changes"]').text()).toBe(
+      "1 kept · 0 added · 0 removed when saved",
+    );
   });
 
   it("keeps an unavailable original installation separate from other accounts", async () => {
@@ -856,12 +858,25 @@ describe("progressive repository loading", () => {
     mocks.candidates.mockReturnValueOnce(second.promise);
     const wrapper = render();
     await flushPromises();
-    expect(wrapper.text()).not.toContain("org/repo-missing");
-    expect(wrapper.find('input[value="2"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain("Already selected");
+    expect(wrapper.text()).toContain("org/repo-missing");
+    expect(wrapper.text()).toContain("Checking access");
+    expect(wrapper.text()).not.toContain("Unavailable on GitHub");
+    for (const id of ["2", "missing"]) {
+      const pending = wrapper.get(`input[value="${id}"]`);
+      expect((pending.element as HTMLInputElement).checked).toBe(true);
+      expect(pending.attributes("disabled")).toBeDefined();
+    }
+    expect(button(wrapper, "Save repository selection").attributes("disabled")).toBeDefined();
+    expect(mocks.select).not.toHaveBeenCalled();
     second.resolve(page(2, [repo("2", true)]));
     await flushPromises();
     expect((wrapper.get('input[value="2"]').element as HTMLInputElement).checked).toBe(true);
+    expect(wrapper.get('input[value="2"]').attributes("disabled")).toBeUndefined();
     expect(wrapper.get('input[value="missing"]').attributes("disabled")).toBeDefined();
+    expect((wrapper.get('input[value="missing"]').element as HTMLInputElement).checked).toBe(false);
+    expect(wrapper.text()).not.toContain("Checking access");
+    expect(wrapper.text()).toContain("1 kept · 0 added · 1 removed when saved");
     await button(wrapper, "Save repository selection").trigger("click");
     await flushPromises();
     expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ description: expect.stringContaining("Existing site") }));
@@ -995,5 +1010,254 @@ describe("repository access failures", () => {
     await flushPromises();
     expect(mocks.start).toHaveBeenCalledWith("connection-A", true, expect.any(AbortSignal));
     expect(mocks.select).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("existing repository selection clarity", () => {
+  const connection = (
+    id: string,
+    login: string,
+    installationId: string,
+    count: number,
+    status = "active",
+  ) => ({
+    id,
+    provider: "github",
+    login,
+    installation_id: installationId,
+    repository_count: count,
+    status,
+  });
+  const reviewed = (repositories: ReturnType<typeof repo>[]) => ({
+    data: {
+      repositories,
+      selected_repositories: repositories.filter((item) => item.selected),
+      source_control_id: "connection-A",
+      connection_generation: 3,
+      selection_version: 4,
+      page: 1,
+      next_page: 0,
+    },
+  });
+
+  it.each([false, true])(
+    "keeps saved choices visible while searching and adding through a targeted attempt=%s",
+    async (targeted) => {
+      route.query = { github_attempt: "attempt-A" };
+      mocks.attempt.mockResolvedValue({
+        data: {
+          ...attempt().data,
+          ...(targeted
+            ? {
+                source_control_id: "connection-A",
+                target_installation_id: "shared-installation",
+              }
+            : {}),
+        },
+      });
+      mocks.list.mockResolvedValue({
+        data: [
+          connection("connection-A", "reviewed-owner", "shared-installation", 2),
+          connection("other", "retained-owner", "other-installation", 4),
+          connection("disconnected", "disconnected-owner", "old-installation", 0, "disconnected"),
+        ],
+      });
+      mocks.candidates.mockResolvedValue(reviewed([repo("1", true), repo("2", true), repo("3")]));
+      const wrapper = render();
+      await flushPromises();
+      expect(wrapper.text()).toContain("Already selected");
+      expect(wrapper.text()).toContain("Add repositories");
+      expect(wrapper.text()).toContain("2 kept · 0 added · 0 removed when saved");
+      const savedGroup = wrapper.get('[data-testid="github-saved-repositories"]');
+      const availableGroup = wrapper.get('[data-testid="github-available-repositories"]');
+      expect(savedGroup.findAll('input[type="checkbox"]')).toHaveLength(2);
+      expect(availableGroup.findAll('input[type="checkbox"]')).toHaveLength(1);
+      const unchanged = wrapper.get('[data-testid="github-unchanged-connections"]');
+      expect(unchanged.text()).toContain("Other connections stay unchanged");
+      expect(unchanged.text()).toContain("retained-owner");
+      expect(unchanged.text()).not.toContain("reviewed-owner");
+      expect(unchanged.text()).not.toContain("disconnected-owner");
+      expect(unchanged.findAll("button")).toHaveLength(0);
+
+      await wrapper.get('input[type="search"]').setValue("repo-3");
+      for (const id of ["1", "2"]) {
+        expect((wrapper.get(`input[value="${id}"]`).element as HTMLInputElement).checked).toBe(true);
+      }
+      await wrapper.get('input[value="3"]').setValue(true);
+      expect(wrapper.text()).toContain("Adding");
+      expect(wrapper.text()).toContain("2 kept · 1 added · 0 removed when saved");
+      await button(wrapper, "Save repository selection").trigger("click");
+      await flushPromises();
+      expect(mocks.confirm).not.toHaveBeenCalled();
+      expect(mocks.select).toHaveBeenCalledWith(
+        "attempt-A", "shared-installation", ["1", "2", "3"], 3, 4,
+        expect.any(AbortSignal), "connection-A",
+      );
+    },
+  );
+
+  it("previews deliberate and unavailable removals without granting unavailable repositories", async () => {
+    route.query = { github_attempt: "attempt-A" };
+    const inaccessible = {
+      ...repo("2", true),
+      unavailable: true,
+      affected_workloads: [{ kind: "site", id: "site-2", name: "Existing site" }],
+    };
+    mocks.candidates.mockResolvedValue(reviewed([repo("1", true), inaccessible, repo("3")]));
+    const wrapper = render();
+    await flushPromises();
+    expect(wrapper.text()).toContain("Unavailable");
+    expect(wrapper.get('input[value="2"]').attributes("disabled")).toBeDefined();
+    expect((wrapper.get('input[value="2"]').element as HTMLInputElement).checked).toBe(false);
+    expect(wrapper.text()).toContain("1 kept · 0 added · 1 removed when saved");
+
+    await wrapper.get('input[value="1"]').setValue(false);
+    await wrapper.get('input[value="3"]').setValue(true);
+    expect(wrapper.text()).toContain("Removing");
+    expect(wrapper.text()).toContain("0 kept · 1 added · 2 removed when saved");
+    mocks.confirm.mockResolvedValueOnce({ ok: false });
+    await button(wrapper, "Save repository selection").trigger("click");
+    await flushPromises();
+    expect(mocks.select).not.toHaveBeenCalled();
+    expect(mocks.confirm).toHaveBeenLastCalledWith(expect.objectContaining({
+      description: expect.stringContaining("org/repo-1"),
+    }));
+    expect(mocks.confirm.mock.calls[0]![0].description).toContain("org/repo-2");
+    expect(mocks.confirm.mock.calls[0]![0].description).toContain("Existing site");
+    expect(wrapper.text()).toContain("0 kept · 1 added · 2 removed when saved");
+
+    await wrapper.get('input[value="1"]').setValue(true);
+    expect(wrapper.text()).toContain("1 kept · 1 added · 1 removed when saved");
+    await button(wrapper, "Save repository selection").trigger("click");
+    await flushPromises();
+    expect(mocks.select).toHaveBeenCalledWith(
+      "attempt-A", "shared-installation", expect.arrayContaining(["1", "3"]),
+      3, 4, expect.any(AbortSignal), "connection-A",
+    );
+    expect(mocks.select.mock.calls[0]![2]).toHaveLength(2);
+    expect(mocks.select.mock.calls[0]![2]).not.toContain("2");
+  });
+
+  it("shows retained connections and scopes an empty new installation to that connection only", async () => {
+    route.query = { github_attempt: "attempt-A" };
+    mocks.attempt.mockResolvedValue({
+      data: {
+        ...attempt().data,
+        installations: [
+          { id: "existing-installation", account_login: "retained-owner" },
+          { id: "new-installation", account_login: "new-owner" },
+        ],
+      },
+    });
+    mocks.list.mockResolvedValue({
+      data: [
+        connection("existing", "retained-owner", "existing-installation", 2),
+        connection("disconnected", "disconnected-owner", "old-installation", 0, "disconnected"),
+      ],
+    });
+    mocks.candidates.mockResolvedValue({
+      data: {
+        repositories: [repo("new")],
+        selected_repositories: [],
+        source_control_id: null,
+        connection_generation: 0,
+        selection_version: 0,
+        page: 1,
+        next_page: 0,
+      },
+    });
+    const wrapper = render();
+    await flushPromises();
+    wrapper.findComponent(select).vm.$emit("update:modelValue", "new-installation");
+    await flushPromises();
+    const unchanged = wrapper.get('[data-testid="github-unchanged-connections"]');
+    expect(unchanged.text()).toContain("retained-owner");
+    expect(unchanged.text()).toContain("2 repositories selected");
+    expect(unchanged.text()).not.toContain("disconnected-owner");
+    expect(wrapper.text()).toContain("This GitHub connection will have no repository access after saving. Other connections stay unchanged.");
+    expect(wrapper.text()).not.toContain("This workspace will have no repository access");
+    expect((wrapper.get('input[value="new"]').element as HTMLInputElement).checked).toBe(false);
+    await button(wrapper, "Save repository selection").trigger("click");
+    await flushPromises();
+    expect(mocks.select).toHaveBeenCalledWith(
+      "attempt-A", "new-installation", [], 0, 0, expect.any(AbortSignal), null,
+    );
+    expect(mocks.disconnect).not.toHaveBeenCalled();
+  });
+
+  it("clears pending saved choices and retained-connection context when the login changes", async () => {
+    route.query = { github_attempt: "attempt-A" };
+    const latePage = deferred<ReturnType<typeof reviewed>>();
+    mocks.list.mockResolvedValue({
+      data: [connection("other-A", "retained-owner-A", "other-installation", 2)],
+    });
+    mocks.candidates.mockResolvedValueOnce({
+      data: {
+        ...reviewed([repo("verified-A", true)]).data,
+        selected_repositories: [repo("verified-A", true), repo("pending-A", true)],
+        next_page: 2,
+      },
+    });
+    mocks.candidates.mockReturnValueOnce(latePage.promise);
+    const wrapper = render();
+    await flushPromises();
+    expect(wrapper.text()).toContain("org/repo-pending-A");
+    expect(wrapper.text()).toContain("retained-owner-A");
+    const signal = mocks.candidates.mock.calls[1]![2] as AbortSignal;
+
+    mocks.list.mockResolvedValue({ data: [] });
+    mocks.attempt.mockResolvedValue(attempt("attempt-B", "team-B"));
+    mocks.candidates.mockResolvedValue({
+      data: { ...reviewed([repo("saved-B", true)]).data, source_control_id: "connection-B" },
+    });
+    team.value = "team-B";
+    user.value = { id: "user-B", current_team_id: "team-B", current_team: { name: "Private B" } };
+    await flushPromises();
+    expect(signal.aborted).toBe(true);
+    route.query = { github_attempt: "attempt-B" };
+    await flushPromises();
+    latePage.resolve({
+      data: { ...reviewed([repo("late-secret-A", true)]).data, page: 2 },
+    });
+    await flushPromises();
+    expect(wrapper.text()).toContain("org/repo-saved-B");
+    for (const old of ["org/repo-pending-A", "org/repo-verified-A", "org/repo-late-secret-A", "retained-owner-A"]) {
+      expect(wrapper.text()).not.toContain(old);
+    }
+    expect(wrapper.find('[data-testid="github-unchanged-connections"]').exists()).toBe(false);
+    await button(wrapper, "Save repository selection").trigger("click");
+    await flushPromises();
+    expect(mocks.select).toHaveBeenCalledWith(
+      "attempt-B", "shared-installation", ["saved-B"], 3, 4,
+      expect.any(AbortSignal), "connection-B",
+    );
+  });
+
+  it("discards the draft preview on Cancel and keeps the saved connection count", async () => {
+    route.query = { github_attempt: "attempt-A" };
+    mocks.list.mockResolvedValue({
+      data: [connection("connection-A", "reviewed-owner", "shared-installation", 1)],
+    });
+    mocks.candidates.mockResolvedValue(reviewed([repo("1", true), repo("2")]));
+    const wrapper = render();
+    await flushPromises();
+    await wrapper.get('input[value="1"]').setValue(false);
+    await wrapper.get('input[value="2"]').setValue(true);
+    expect(wrapper.text()).toContain("0 kept · 1 added · 1 removed when saved");
+    await button(wrapper, "Cancel").trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="github-selection"]').exists()).toBe(false);
+    const saved = wrapper.get('[data-testid="github-connection"]');
+    expect(saved.text()).toContain("reviewed-owner");
+    expect(saved.text()).toContain("1 repository selected");
+    expect(mocks.select).not.toHaveBeenCalled();
+    expect(mocks.disconnect).not.toHaveBeenCalled();
+
+    route.query = { github_attempt: "attempt-A" };
+    await flushPromises();
+    expect((wrapper.get('input[value="1"]').element as HTMLInputElement).checked).toBe(true);
+    expect((wrapper.get('input[value="2"]').element as HTMLInputElement).checked).toBe(false);
+    expect(wrapper.text()).toContain("1 kept · 0 added · 0 removed when saved");
   });
 });
