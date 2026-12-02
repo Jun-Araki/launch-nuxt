@@ -1,0 +1,40 @@
+[
+  {
+    "theme": "light",
+    "fit": {
+      "naturalWidth": 420,
+      "naturalHeight": 290,
+      "objectFit": "contain",
+      "padding": "3px",
+      "background": "rgb(255, 255, 255)",
+      "width": 30,
+      "height": 30
+    },
+    "errors": [],
+    "checks": [
+      "original 420x290 logo preserved",
+      "header, picker and menu show contained image",
+      "portrait fits without cropping",
+      "390px no overflow"
+    ]
+  },
+  {
+    "theme": "dark",
+    "fit": {
+      "naturalWidth": 420,
+      "naturalHeight": 290,
+      "objectFit": "contain",
+      "padding": "3px",
+      "background": "rgb(255, 255, 255)",
+      "width": 30,
+      "height": 30
+    },
+    "errors": [],
+    "checks": [
+      "original 420x290 logo preserved",
+      "header, picker and menu show contained image",
+      "portrait fits without cropping",
+      "390px no overflow"
+    ]
+  }
+]
