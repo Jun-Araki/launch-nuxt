@@ -65,6 +65,14 @@ const loadError = ref(false);
 const logoSaving = ref(false);
 const cancellingId = ref<string | null>(null);
 const pendingRoles = ref<string[]>([]);
+const draftRoles = ref<Record<string, string>>({});
+const roleChange = ref<{
+  memberId: string;
+  name: string;
+  from: string;
+  to: string;
+} | null>(null);
+const isRoleDialogOpen = ref(false);
 const members = ref<TeamMember[]>([]);
 const invitations = ref<TeamInvitation[]>([]);
 const currentTeam = ref<Team | null>(null);
@@ -170,6 +178,8 @@ const fetchTeamMembers = async () => {
     currentTeam.value = teamResponse.data;
     teamName.value = teamResponse.data.name;
     members.value = membersResponse.data;
+    draftRoles.value = {};
+    isRoleDialogOpen.value = false;
 
     invitations.value = invitationsResponse.data;
     transferToTeamId.value = transferTeams.value[0]?.id || "";
@@ -371,13 +381,55 @@ const cancelInvitation = async (invitationId: string) => {
   }
 };
 
-const updateMemberRole = async (memberId: string, role: string) => {
+const hasRoleDraft = (member: TeamMember) =>
+  !!draftRoles.value[member.id] && draftRoles.value[member.id] !== member.role;
+
+const selectMemberRole = (memberId: string, role: string) => {
+  const member = members.value.find((item) => item.id === memberId);
+  if (
+    !isOwner.value ||
+    !member ||
+    member.role === "owner" ||
+    pendingRoles.value.includes(memberId) ||
+    isRemovingMember.value ||
+    !assignableRoles.value.some((item) => item.value === role)
+  )
+    return;
+  if (role === member.role) delete draftRoles.value[memberId];
+  else draftRoles.value[memberId] = role;
+};
+
+const confirmRoleChange = (member: TeamMember) => {
+  if (
+    !isOwner.value ||
+    !hasRoleDraft(member) ||
+    member.role === "owner" ||
+    pendingRoles.value.length ||
+    isRemovingMember.value
+  )
+    return;
+  roleChange.value = {
+    memberId: member.id,
+    name: member.name,
+    from: member.role,
+    to: draftRoles.value[member.id],
+  };
+  isRoleDialogOpen.value = true;
+};
+
+const updateMemberRole = async () => {
+  const change = roleChange.value;
+  if (!isRoleDialogOpen.value || !change) return;
+  const { memberId, to: role } = change;
   const member = members.value.find((item) => item.id === memberId);
   if (
     !isOwner.value ||
     !member ||
     member.role === "owner" ||
     member.role === role ||
+    member.role !== change.from ||
+    draftRoles.value[memberId] !== role ||
+    isRemovingMember.value ||
     pendingRoles.value.includes(memberId) ||
     !assignableRoles.value.some((item) => item.value === role)
   )
@@ -390,6 +442,8 @@ const updateMemberRole = async (memberId: string, role: string) => {
     });
     if (!isCurrentContext()) return;
     member.role = role;
+    delete draftRoles.value[memberId];
+    isRoleDialogOpen.value = false;
     toast.success(t("settings.teams.roleUpdated"));
   } catch {
     if (isCurrentContext()) toast.error(t("settings.teams.roleUpdateFailed"));
@@ -516,13 +570,14 @@ onMounted(fetchTeamMembers);
           </Button>
         </div>
 
-        <div class="space-y-2">
+        <div class="divide-y overflow-hidden rounded-lg border">
           <div
             v-for="member in members"
             :key="member.id"
-            class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 rounded-lg border p-3"
+            :data-member-id="member.id"
+            class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-3 py-2"
           >
-            <div class="flex min-w-0 items-start gap-3">
+            <div class="flex min-w-0 items-center gap-2.5">
               <Avatar class="h-8 w-8 shrink-0">
                 <AvatarImage
                   v-if="member.profile_photo_url"
@@ -555,7 +610,7 @@ onMounted(fetchTeamMembers);
               :class="
                 member.role === 'owner'
                   ? 'justify-end'
-                  : 'col-span-2 pl-11 sm:col-span-1 sm:justify-end sm:pl-0'
+                  : 'col-span-2 pl-[42px] sm:col-span-1 sm:justify-end sm:pl-0'
               "
             >
               <Badge v-if="member.role === 'owner'" variant="secondary">{{
@@ -563,17 +618,21 @@ onMounted(fetchTeamMembers);
               }}</Badge>
               <Select
                 v-else
-                :model-value="member.role"
+                :model-value="draftRoles[member.id] || member.role"
                 :disabled="
                   !isOwner ||
                   pendingRoles.includes(member.id) ||
                   isRemovingMember
                 "
                 @update:model-value="
-                  (value) => updateMemberRole(member.id, value as string)
+                  (value) => selectMemberRole(member.id, value as string)
                 "
               >
-                <SelectTrigger class="w-24 text-sm sm:w-28"
+                <SelectTrigger
+                  class="h-8 w-24 text-xs sm:w-28"
+                  :aria-label="
+                    t('settings.teams.memberRole', { name: member.name })
+                  "
                   ><SelectValue
                 /></SelectTrigger>
                 <SelectContent>
@@ -587,14 +646,27 @@ onMounted(fetchTeamMembers);
                 </SelectContent>
               </Select>
               <Button
-                v-if="
+                v-if="isOwner && hasRoleDraft(member)"
+                size="sm"
+                class="h-8 min-w-16 px-2.5 text-xs"
+                :disabled="pendingRoles.includes(member.id) || isRemovingMember"
+                :aria-label="
+                  t('settings.teams.saveMemberRole', { name: member.name })
+                "
+                @click="confirmRoleChange(member)"
+              >
+                {{ t("settings.teams.save") }}
+              </Button>
+              <Button
+                v-else-if="
                   isOwner &&
                   !isCurrentUser(member.id) &&
                   member.role !== 'owner'
                 "
                 variant="ghost"
                 size="sm"
-                class="text-destructive hover:text-destructive"
+                class="h-8 min-w-16 px-2.5 text-xs text-destructive hover:text-destructive"
+                :disabled="pendingRoles.includes(member.id) || isRemovingMember"
                 :aria-label="
                   t('settings.teams.removeMemberTitle', { name: member.name })
                 "
@@ -729,6 +801,41 @@ onMounted(fetchTeamMembers);
       :team-id="currentTeam?.id"
       @invited="fetchTeamMembers"
     />
+
+    <AlertDialog
+      :open="isRoleDialogOpen"
+      @update:open="!pendingRoles.length && (isRoleDialogOpen = $event)"
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{{
+            t("settings.teams.changeRoleTitle")
+          }}</AlertDialogTitle>
+          <AlertDialogDescription>
+            {{
+              t("settings.teams.changeRoleDescription", {
+                name: roleChange?.name,
+                from: roleLabel(roleChange?.from || ""),
+                to: roleLabel(roleChange?.to || ""),
+              })
+            }}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel :disabled="!!pendingRoles.length">{{
+            t("settings.teams.cancel")
+          }}</AlertDialogCancel>
+          <Button :disabled="!!pendingRoles.length" @click="updateMemberRole">
+            <Icon
+              v-if="pendingRoles.length"
+              name="lucide:loader-2"
+              class="mr-2 h-4 w-4 animate-spin"
+            />
+            {{ t("settings.teams.confirmRoleChange") }}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
 
     <AlertDialog
       :open="isMembershipDialogOpen"
