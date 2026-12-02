@@ -343,13 +343,10 @@ describe("team settings", () => {
       .trigger("click");
     await flushPromises();
     expect(mocks.api).toHaveBeenCalledTimes(1);
-    expect(mocks.api).toHaveBeenCalledWith(
-      "/teams/source/members/member",
-      {
-        method: "PUT",
-        body: { role: "admin" },
-      },
-    );
+    expect(mocks.api).toHaveBeenCalledWith("/teams/source/members/member", {
+      method: "PUT",
+      body: { role: "admin" },
+    });
     expect(member.role).toBe("admin");
     expect(wrapper.find('[role="alertdialog"]').exists()).toBe(false);
     expect(row.find('button[aria-label^="Remove"]').exists()).toBe(true);
