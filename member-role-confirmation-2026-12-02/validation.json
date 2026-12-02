@@ -1,0 +1,32 @@
+[
+  {
+    "theme": "light",
+    "rowHeight": 57,
+    "errors": [],
+    "checks": [
+      "selection does not save",
+      "Save replaces Remove",
+      "confirmation states before and after roles",
+      "cancel keeps draft without API write",
+      "confirm sends exactly one update",
+      "reverting draft restores Remove",
+      "removal still requires confirmation",
+      "390px and 320px no horizontal overflow"
+    ]
+  },
+  {
+    "theme": "dark",
+    "rowHeight": 57,
+    "errors": [],
+    "checks": [
+      "selection does not save",
+      "Save replaces Remove",
+      "confirmation states before and after roles",
+      "cancel keeps draft without API write",
+      "confirm sends exactly one update",
+      "reverting draft restores Remove",
+      "removal still requires confirmation",
+      "390px and 320px no horizontal overflow"
+    ]
+  }
+]
