@@ -47,9 +47,11 @@ jobs:
         run: npm run build
       - name: Install screenshot browser
         run: |
-          npm install --no-save --package-lock=false --ignore-scripts playwright@1.57.0
-          npx playwright install --with-deps chromium
+          npm install --prefix "$RUNNER_TEMP/scripts-browser" --no-package-lock --ignore-scripts playwright@1.57.0
+          "$RUNNER_TEMP/scripts-browser/node_modules/.bin/playwright" install --with-deps chromium
       - name: Capture real routes with sample API data
+        env:
+          LAUNCHCTL_PLAYWRIGHT_PATH: ${{ runner.temp }}/scripts-browser/node_modules/playwright
         run: |
           for theme in light dark; do
             LAUNCHCTL_CAPTURE_THEME="$theme" LAUNCHCTL_CAPTURE_OUTPUT="$LAUNCHCTL_CAPTURE_OUTPUT/$theme" node scripts/capture-scripts.cjs

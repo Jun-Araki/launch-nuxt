@@ -31,6 +31,7 @@ const user = ref<{
   role: "owner",
 });
 const impersonating = ref(false);
+const sessionToken = ref("session");
 const canManageTeam = ref(true);
 const teamsRefreshKey = ref(0);
 const teamsState = ref([] as Array<typeof source>);
@@ -176,6 +177,7 @@ describe("team settings", () => {
   beforeEach(() => {
     user.value = { id: "owner", current_team_id: "source", role: "owner" };
     impersonating.value = false;
+    sessionToken.value = "session";
     canManageTeam.value = true;
     member.role = "member";
     source.name = "Source";
@@ -226,8 +228,8 @@ describe("team settings", () => {
     vi.stubGlobal("useI18n", createI18nStub);
     vi.stubGlobal("useApi", () => ({
       setCurrentTeamId: mocks.setCurrentTeamId,
-      getAccessToken: () => "session",
-      getRefreshToken: () => "session",
+      getAccessToken: () => sessionToken.value,
+      getRefreshToken: () => sessionToken.value,
     }));
     vi.stubGlobal("useSettingsSheet", () => ({ close: mocks.closeSettings }));
     vi.stubGlobal("useCan", () => ({ canManageTeam }));
@@ -389,7 +391,7 @@ describe("team settings", () => {
     expect(setupState(wrapper).draftRoles.member).toBeUndefined();
   });
 
-  it.each(["organisation", "session", "permissions", "member-role"])(
+  it.each(["organisation", "account", "session", "permissions", "member-role"])(
     "does not save a stale confirmation after %s changes",
     async (context) => {
       const wrapper = mountTab();
@@ -398,7 +400,8 @@ describe("team settings", () => {
       requestRoleChange(wrapper, "member", "editor");
       if (context === "organisation")
         user.value.current_team_id = "destination";
-      if (context === "session") user.value.id = "someone-else";
+      if (context === "account") user.value.id = "someone-else";
+      if (context === "session") sessionToken.value = "new-session";
       if (context === "permissions") canManageTeam.value = false;
       if (context === "member-role") member.role = "admin";
       await setupState(wrapper).updateMemberRole();
@@ -423,6 +426,83 @@ describe("team settings", () => {
     expect(member.role).toBe("member");
     expect(mocks.success).not.toHaveBeenCalled();
   });
+
+  it("keeps confirmation open and locks its controls while saving", async () => {
+    const wrapper = mountTab();
+    await flushPromises();
+    mocks.api.mockClear();
+    let resolve!: (value: unknown) => void;
+    mocks.api.mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          resolve = done;
+        }),
+    );
+    const pending = saveRole(wrapper, "member", "editor");
+    await flushPromises();
+    const dialog = wrapper.get('[role="alertdialog"]');
+    expect(
+      dialog
+        .findAll("button")
+        .every((button) => button.attributes("disabled") !== undefined),
+    ).toBe(true);
+    wrapper
+      .findAllComponents({ name: "AlertDialog" })[0]
+      .vm.$emit("update:open", false);
+    expect(setupState(wrapper).isRoleDialogOpen).toBe(true);
+    await setupState(wrapper).updateMemberRole();
+    expect(mocks.api).toHaveBeenCalledTimes(1);
+    resolve({ data: null });
+    await pending;
+    expect(setupState(wrapper).isRoleDialogOpen).toBe(false);
+  });
+
+  it("saves only the confirmed member and preserves other role drafts", async () => {
+    const wrapper = mountTab();
+    await flushPromises();
+    const other = {
+      id: "other",
+      name: "Other Member",
+      email: "other@example.com",
+      role: "member",
+    };
+    setupState(wrapper).members.push(other);
+    setupState(wrapper).selectMemberRole("other", "admin");
+    mocks.api.mockClear();
+    await saveRole(wrapper, "member", "editor");
+    expect(mocks.api).toHaveBeenCalledTimes(1);
+    expect(mocks.api).toHaveBeenCalledWith("/teams/source/members/member", {
+      method: "PUT",
+      body: { role: "editor" },
+    });
+    expect(other.role).toBe("member");
+    expect(setupState(wrapper).draftRoles.other).toBe("admin");
+  });
+
+  it.each(["success", "failure"])(
+    "ignores late %s after settings unmounts",
+    async (outcome) => {
+      const wrapper = mountTab();
+      await flushPromises();
+      let resolve!: (value: unknown) => void;
+      let reject!: (reason: Error) => void;
+      mocks.api.mockImplementationOnce(
+        () =>
+          new Promise((done, fail) => {
+            resolve = done;
+            reject = fail;
+          }),
+      );
+      const pending = saveRole(wrapper, "member", "editor");
+      wrapper.unmount();
+      if (outcome === "success") resolve({ data: null });
+      else reject(new Error("late failure"));
+      await pending;
+      expect(member.role).toBe("member");
+      expect(mocks.success).not.toHaveBeenCalled();
+      expect(mocks.error).not.toHaveBeenCalled();
+    },
+  );
 
   it("keeps a member on failure and removes them after a confirmed retry", async () => {
     const wrapper = mountTab();
