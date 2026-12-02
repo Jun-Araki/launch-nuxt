@@ -80,11 +80,36 @@ interface TeamsTabState {
   resendInvitation: (invitationId: string) => Promise<void>;
   resendingId: string | null;
   transferToTeamId: string;
-  updateMemberRole: (memberId: string, role: string) => Promise<void>;
+  members: (typeof member)[];
+  draftRoles: Record<string, string>;
+  isRoleDialogOpen: boolean;
+  selectMemberRole: (memberId: string, role: string) => void;
+  confirmRoleChange: (target: typeof member) => void;
+  updateMemberRole: () => Promise<void>;
 }
 
 const setupState = (wrapper: ReturnType<typeof mountTab>) =>
   (wrapper.vm.$ as unknown as { setupState: TeamsTabState }).setupState;
+
+const requestRoleChange = (
+  wrapper: ReturnType<typeof mountTab>,
+  memberId: string,
+  role: string,
+) => {
+  const state = setupState(wrapper);
+  state.selectMemberRole(memberId, role);
+  const target = state.members.find((item) => item.id === memberId);
+  if (target) state.confirmRoleChange(target);
+};
+
+const saveRole = async (
+  wrapper: ReturnType<typeof mountTab>,
+  memberId: string,
+  role: string,
+) => {
+  requestRoleChange(wrapper, memberId, role);
+  await setupState(wrapper).updateMemberRole();
+};
 
 const setSetupRef = (
   wrapper: ReturnType<typeof mountTab>,
@@ -121,12 +146,18 @@ const mountTab = () =>
             '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
         },
         Label: { template: "<label><slot /></label>" },
-        Select: { template: "<div><slot /></div>" },
+        Select: {
+          name: "Select",
+          props: ["modelValue", "disabled"],
+          emits: ["update:modelValue"],
+          template: "<div><slot /></div>",
+        },
         SelectContent: { template: "<div><slot /></div>" },
         SelectItem: { template: "<div><slot /></div>" },
         SelectTrigger: { template: "<div><slot /></div>" },
         SelectValue: true,
         AlertDialog: {
+          name: "AlertDialog",
           props: ["open"],
           template: '<div v-if="open" role="alertdialog"><slot /></div>',
         },
@@ -280,12 +311,120 @@ describe("team settings", () => {
     const wrapper = mountTab();
     await flushPromises();
     await setupState(wrapper).resendInvitation("invite");
-    await setupState(wrapper).updateMemberRole("member", "editor");
+    await saveRole(wrapper, "member", "editor");
     await setupState(wrapper).cancelInvitation("invite");
     expect(mocks.success).toHaveBeenCalledWith("Invitation resent");
     expect(mocks.success).toHaveBeenCalledWith("Role updated");
     expect(mocks.success).toHaveBeenCalledWith("Invitation cancelled");
     expect(setupState(wrapper).invitations).toEqual([]);
+  });
+
+  it("stages a selected role, replaces Remove with Save, and requires confirmation", async () => {
+    const wrapper = mountTab();
+    await flushPromises();
+    mocks.api.mockClear();
+    const row = wrapper.get('[data-member-id="member"]');
+    row
+      .findComponent({ name: "Select" })
+      .vm.$emit("update:modelValue", "admin");
+    await flushPromises();
+    expect(member.role).toBe("member");
+    expect(mocks.api).not.toHaveBeenCalled();
+    expect(row.find('button[aria-label^="Remove"]').exists()).toBe(false);
+    await row
+      .get('button[aria-label="Save role for Team Member"]')
+      .trigger("click");
+    expect(mocks.api).not.toHaveBeenCalled();
+    const dialog = wrapper.get('[role="alertdialog"]');
+    expect(dialog.text()).toContain("Change Team Member from Member to Admin?");
+    await dialog
+      .findAll("button")
+      .find((button) => button.text() === "Confirm change")!
+      .trigger("click");
+    await flushPromises();
+    expect(mocks.api).toHaveBeenCalledTimes(1);
+    expect(mocks.api).toHaveBeenCalledWith(
+      "/teams/source/members/member",
+      {
+        method: "PUT",
+        body: { role: "admin" },
+      },
+    );
+    expect(member.role).toBe("admin");
+    expect(wrapper.find('[role="alertdialog"]').exists()).toBe(false);
+    expect(row.find('button[aria-label^="Remove"]').exists()).toBe(true);
+  });
+
+  it("keeps a cancelled draft and restores Remove when the original role is selected", async () => {
+    const wrapper = mountTab();
+    await flushPromises();
+    mocks.api.mockClear();
+    requestRoleChange(wrapper, "member", "editor");
+    await flushPromises();
+    // AlertDialog emits this when Cancel or Escape dismisses it.
+    wrapper
+      .findAllComponents({ name: "AlertDialog" })[0]
+      .vm.$emit("update:open", false);
+    await flushPromises();
+    await setupState(wrapper).updateMemberRole();
+    expect(mocks.api).not.toHaveBeenCalled();
+    expect(member.role).toBe("member");
+    expect(setupState(wrapper).draftRoles.member).toBe("editor");
+    setupState(wrapper).selectMemberRole("member", "member");
+    await flushPromises();
+    expect(
+      wrapper.find('button[aria-label="Save role for Team Member"]').exists(),
+    ).toBe(false);
+    expect(wrapper.find('button[aria-label^="Remove"]').exists()).toBe(true);
+  });
+
+  it("retains the draft and confirmation after failure so it can be retried", async () => {
+    const wrapper = mountTab();
+    await flushPromises();
+    mocks.api.mockClear().mockRejectedValueOnce(new Error("failed"));
+    await saveRole(wrapper, "member", "editor");
+    expect(member.role).toBe("member");
+    expect(setupState(wrapper).draftRoles.member).toBe("editor");
+    expect(setupState(wrapper).isRoleDialogOpen).toBe(true);
+    await setupState(wrapper).updateMemberRole();
+    expect(member.role).toBe("editor");
+    expect(setupState(wrapper).isRoleDialogOpen).toBe(false);
+    expect(setupState(wrapper).draftRoles.member).toBeUndefined();
+  });
+
+  it.each(["organisation", "session", "permissions", "member-role"])(
+    "does not save a stale confirmation after %s changes",
+    async (context) => {
+      const wrapper = mountTab();
+      await flushPromises();
+      mocks.api.mockClear();
+      requestRoleChange(wrapper, "member", "editor");
+      if (context === "organisation")
+        user.value.current_team_id = "destination";
+      if (context === "session") user.value.id = "someone-else";
+      if (context === "permissions") canManageTeam.value = false;
+      if (context === "member-role") member.role = "admin";
+      await setupState(wrapper).updateMemberRole();
+      expect(mocks.api).not.toHaveBeenCalled();
+    },
+  );
+
+  it("ignores a role response after switching organisation", async () => {
+    const wrapper = mountTab();
+    await flushPromises();
+    let resolve!: (value: unknown) => void;
+    mocks.api.mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          resolve = done;
+        }),
+    );
+    const pending = saveRole(wrapper, "member", "editor");
+    user.value.current_team_id = "destination";
+    resolve({ data: null });
+    await pending;
+    expect(member.role).toBe("member");
+    expect(mocks.success).not.toHaveBeenCalled();
   });
 
   it("keeps a member on failure and removes them after a confirmed retry", async () => {
@@ -425,7 +564,7 @@ describe("team settings", () => {
     expect(mocks.error).toHaveBeenCalledWith("Failed to cancel invitation");
 
     mocks.api.mockRejectedValueOnce(new Error("role"));
-    await setupState(wrapper).updateMemberRole("member", "editor");
+    await saveRole(wrapper, "member", "editor");
     expect(mocks.error).toHaveBeenCalledWith("Failed to update role");
   });
   it("does not fetch invitations or allow mutations for read-only users", async () => {
@@ -440,7 +579,7 @@ describe("team settings", () => {
     await setupState(wrapper).deleteTeam();
     await setupState(wrapper).resendInvitation("invite");
     await setupState(wrapper).cancelInvitation("invite");
-    await setupState(wrapper).updateMemberRole("member", "admin");
+    await saveRole(wrapper, "member", "admin");
     expect(mocks.api).not.toHaveBeenCalled();
   });
 
@@ -496,8 +635,8 @@ describe("team settings", () => {
     const wrapper = mountTab();
     await flushPromises();
     mocks.api.mockClear();
-    await setupState(wrapper).updateMemberRole("owner", "member");
-    await setupState(wrapper).updateMemberRole("member", "owner");
+    await saveRole(wrapper, "owner", "member");
+    await saveRole(wrapper, "member", "owner");
     expect(mocks.api).not.toHaveBeenCalled();
     let resolve!: (value: unknown) => void;
     mocks.api.mockImplementationOnce(
@@ -506,8 +645,8 @@ describe("team settings", () => {
           resolve = r;
         }),
     );
-    const pending = setupState(wrapper).updateMemberRole("member", "editor");
-    await setupState(wrapper).updateMemberRole("member", "admin");
+    const pending = saveRole(wrapper, "member", "editor");
+    await saveRole(wrapper, "member", "admin");
     expect(mocks.api).toHaveBeenCalledTimes(1);
     resolve({ data: null });
     await pending;
