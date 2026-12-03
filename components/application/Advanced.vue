@@ -68,6 +68,7 @@ interface AdvancedState {
   securityRevealPassword: boolean;
   builderType: "auto" | "nixpacks" | "dockerfile";
   dockerfilePath: string;
+  buildContext: string;
   buildSaving: boolean;
   buildResyncing: boolean;
   deleteLoading: boolean;
@@ -104,6 +105,8 @@ const state = reactive({
   builderType: seedBuilder(props.application.build_type),
   dockerfilePath:
     (props.application.build_config?.dockerfile_path as string) || "",
+  buildContext:
+    (props.application.build_config?.build_context as string) || "",
   buildSaving: false,
   buildResyncing: false,
   deleteLoading: false,
@@ -132,6 +135,7 @@ const {
   securityRevealPassword,
   builderType,
   dockerfilePath,
+  buildContext,
   buildSaving,
   buildResyncing,
   deleteLoading,
@@ -167,6 +171,7 @@ watch(
     Object.assign(security, seedSecurity());
     builderType.value = seedBuilder(app.build_type);
     dockerfilePath.value = (app.build_config?.dockerfile_path as string) || "";
+    buildContext.value = (app.build_config?.build_context as string) || "";
   },
   { deep: true },
 );
@@ -209,6 +214,7 @@ const saveBuild = async () => {
       {
         build_type: builderType.value,
         dockerfile_path: useDockerfile ? dockerfilePath.value.trim() : "",
+        build_context: buildContext.value.trim(),
       },
     );
     toast.success(
@@ -554,6 +560,23 @@ const deleteApplication = async () => {
             />
             <p class="text-sm text-muted-foreground">
               {{ t("workload.application.advanced.dockerfileHelp") }}
+            </p>
+          </div>
+
+          <div class="space-y-2">
+            <Label for="app-build-context">{{
+              t("workload.fields.buildContext")
+            }}</Label>
+            <Input
+              id="app-build-context"
+              v-model="buildContext"
+              :placeholder="
+                t('workload.application.advanced.buildContextPlaceholder')
+              "
+              autocomplete="off"
+            />
+            <p class="text-sm text-muted-foreground">
+              {{ t("workload.application.advanced.buildContextHelp") }}
             </p>
           </div>
 

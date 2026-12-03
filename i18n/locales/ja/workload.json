@@ -22,6 +22,7 @@
     },
     "fields": {
       "branch": "ブランチ",
+      "buildContext": "ビルドコンテキスト",
       "builder": "ビルダー",
       "buildLocation": "ビルド場所",
       "build": "ビルド",
@@ -271,6 +272,7 @@
     "application": {
       "create": {
         "autoDetectBuilder": "自動検出（Dockerfile、なければ Nixpacks）",
+        "buildContextHelp": "ビルドを実行するディレクトリです。リポジトリルートからの相対パスで指定します。空欄の場合はリポジトリルートになります。Dockerfile のパスはリポジトリルートからの相対パスのままです。",
         "chooseBuilder": "ビルダーを選択",
         "description": "単一コンテナのワークロードを登録します。作成後、デプロイするとイメージを取得またはビルドし、Docker サーバー上でコンテナを起動します。",
         "dockerfileContentsHelp": "Dockerfile はそのまま保存され、再取得せずにデプロイ時に再利用されます。上限は 64 KB です。",
@@ -308,6 +310,8 @@
       },
       "advanced": {
         "buildDescription": "Launch がリポジトリからイメージをビルドする方法を設定します。",
+        "buildContextHelp": "ビルドを実行するディレクトリです。リポジトリルートからの相対パスで指定します。Dockerfile の場所はリポジトリルートからの相対パスのままです。",
+        "buildContextPlaceholder": "例: apps/api — 空欄の場合はリポジトリルート",
         "buildSaveFailed": "ビルド設定を更新できませんでした",
         "buildSavedNextDeploy": "ビルド設定を保存しました。次回のデプロイで反映されます",
         "buildSavedResync": "ビルド設定を保存しました。反映するにはワークフローを再同期してください",

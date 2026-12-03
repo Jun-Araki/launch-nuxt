@@ -65,6 +65,9 @@ const buildConfig = computed(
 const dockerfilePath = computed(
   () => buildConfig.value.dockerfile_path as string | undefined,
 );
+const buildContext = computed(
+  () => buildConfig.value.build_context as string | undefined,
+);
 
 const sourceLabel = computed(() => {
   switch (props.application.source_type) {
@@ -167,6 +170,13 @@ const details = computed(() => {
     rows.push({
       label: t("workload.fields.dockerfilePath"),
       value: dockerfilePath.value,
+      mono: true,
+    });
+  }
+  if (buildContext.value) {
+    rows.push({
+      label: t("workload.fields.buildContext"),
+      value: buildContext.value,
       mono: true,
     });
   }

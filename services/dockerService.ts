@@ -149,6 +149,11 @@ export interface CreateDockerApplicationData {
     build_type?: "nixpacks" | "dockerfile";
     dockerfile_path?: string;
     /**
+     * Directory the build runs in, relative to the repo root. Omitted means
+     * the repo root. Applies to Dockerfile and Nixpacks builds alike.
+     */
+    build_context?: string;
+    /**
      * Where the docker build runs:
      *   - "server" (default): the worker SSHes onto the docker host
      *     and runs `docker build` there.
@@ -179,6 +184,12 @@ export interface UpdateDockerApplicationData {
    * committed workflow out of sync (the YAML embeds the path).
    */
   dockerfile_path?: string;
+  /**
+   * Directory the build runs in, relative to the repo root. An empty string
+   * resets it to the repo root. For a GitHub Actions app, changing this marks
+   * the committed workflow out of sync (the YAML embeds the context).
+   */
+  build_context?: string;
 }
 
 export interface DockerDomainDnsValidation {

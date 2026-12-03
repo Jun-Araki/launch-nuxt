@@ -48,6 +48,7 @@ interface CreateApplicationState {
   gitBranch: string;
   gitBuildType: "auto" | "nixpacks" | "dockerfile";
   gitDockerfilePath: string;
+  gitBuildContext: string;
   gitBuildLocation: "server" | "github_actions";
   dockerfileContents: string;
   registryAuthMode: RegistryAuthMode;
@@ -74,6 +75,7 @@ const state = reactive({
   gitBranch: "main",
   gitBuildType: "auto",
   gitDockerfilePath: "",
+  gitBuildContext: "",
   gitBuildLocation: "server",
   dockerfileContents: "",
   registryAuthMode: "public",
@@ -100,6 +102,7 @@ const {
   gitBranch,
   gitBuildType,
   gitDockerfilePath,
+  gitBuildContext,
   gitBuildLocation,
   dockerfileContents,
   registryAuthMode,
@@ -215,6 +218,7 @@ watch(isOpen, (open) => {
     gitBuildType.value = "auto";
     gitBuildLocation.value = "server";
     gitDockerfilePath.value = "";
+    gitBuildContext.value = "";
     dockerfileContents.value = "";
     registryAuthMode.value = "public";
     selectedRegistryCredentialId.value = "";
@@ -318,6 +322,9 @@ const submit = async () => {
           : {}),
         ...(gitDockerfilePath.value.trim()
           ? { dockerfile_path: gitDockerfilePath.value.trim() }
+          : {}),
+        ...(gitBuildContext.value.trim()
+          ? { build_context: gitBuildContext.value.trim() }
           : {}),
         ...(gitBuildLocation.value !== "server"
           ? { build_location: gitBuildLocation.value }
@@ -763,6 +770,21 @@ const submit = async () => {
             <p class="text-xs text-muted-foreground">
               {{ t("workload.application.create.dockerfilePathBefore") }}
               <code>./Dockerfile</code>{{ t("workload.punctuation.period") }}
+            </p>
+          </div>
+
+          <div class="space-y-2">
+            <Label for="app-build-context">
+              {{ t("workload.fields.buildContext") }}
+            </Label>
+            <Input
+              id="app-build-context"
+              v-model="gitBuildContext"
+              placeholder="apps/api"
+              autocomplete="off"
+            />
+            <p class="text-xs text-muted-foreground">
+              {{ t("workload.application.create.buildContextHelp") }}
             </p>
           </div>
 
