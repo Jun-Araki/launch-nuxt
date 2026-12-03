@@ -93,6 +93,7 @@ interface BackupState {
   notifyOnSuccess: boolean;
   notifyOnFailure: boolean;
   enabled: boolean;
+  encryptionKey: string;
   saving: boolean;
   liveStep: string;
   liveStepRunId: string;
@@ -141,6 +142,7 @@ const state = reactive({
   notifyOnSuccess: false,
   notifyOnFailure: true,
   enabled: true,
+  encryptionKey: "",
   saving: false,
   liveStep: "",
   liveStepRunId: "",
@@ -171,6 +173,7 @@ const {
   notifyOnSuccess,
   notifyOnFailure,
   enabled,
+  encryptionKey,
   saving,
   liveStep,
   liveStepRunId,
@@ -239,6 +242,11 @@ onBeforeUnmount(() => {
   resetLiveStepOwnership();
 });
 
+// An encrypted run cannot be restored here: Launch only has the public
+// key, and the API refuses the request.
+const canRestoreRun = (run: DockerDatabaseBackupRun) =>
+  run.status === "success" && Boolean(run.object_key) && !run.encrypted;
+
 const openRestoreDialog = (run: DockerDatabaseBackupRun) => {
   restoreRun.value = run;
   restoreDialogOpen.value = true;
@@ -273,11 +281,20 @@ const isConfigured = computed(() => backup.value !== null);
 const hasProviders = computed(() => providers.value.length > 0);
 const isEditing = computed(() => isConfigured.value);
 
+// Shape check only: the API also verifies the bech32 checksum, so a
+// mistyped character is still rejected on save.
+const AGE_PUBLIC_KEY_PATTERN = /^age1[02-9ac-hj-np-z]{58}$/;
+const encryptionKeyInvalid = computed(() => {
+  const key = encryptionKey.value.trim();
+  return key.length > 0 && !AGE_PUBLIC_KEY_PATTERN.test(key);
+});
+
 const canSubmit = computed(() => {
   if (saving.value) return false;
   if (!storageProviderId.value) return false;
   if (cronSchedule.value.trim().length === 0) return false;
   if (retention.value < 1) return false;
+  if (encryptionKeyInvalid.value) return false;
   return true;
 });
 
@@ -629,6 +646,7 @@ const openDialog = () => {
     notifyOnSuccess.value = backup.value.notify_on_success;
     notifyOnFailure.value = backup.value.notify_on_failure;
     enabled.value = backup.value.enabled;
+    encryptionKey.value = backup.value.encryption_public_key ?? "";
   } else {
     storageProviderId.value = providers.value[0]?.id ?? null;
     databaseName.value = "";
@@ -638,6 +656,7 @@ const openDialog = () => {
     notifyOnSuccess.value = false;
     notifyOnFailure.value = true;
     enabled.value = true;
+    encryptionKey.value = "";
   }
   dialogOpen.value = true;
 };
@@ -662,6 +681,9 @@ const saveConfig = async () => {
         notify_on_failure: notifyOnFailure.value,
         cron_schedule: cronSchedule.value.trim() || undefined,
         enabled: enabled.value,
+        // Always sent, empty included: an empty string is how the API
+        // is told to turn encryption off.
+        encryption_public_key: encryptionKey.value.trim(),
       },
     );
     backup.value = res.data;
@@ -999,6 +1021,26 @@ const currentProviderLabel = computed(() => {
             }}
           </dd>
           <dt class="text-muted-foreground">
+            {{ t("workload.database.backups.encryption") }}
+          </dt>
+          <dd>
+            <span
+              v-if="backup!.encryption_public_key"
+              class="inline-flex items-center gap-1.5"
+            >
+              <Icon name="lucide:lock" class="h-3 w-3 text-muted-foreground" />
+              <span class="text-[11px]">
+                {{ t("workload.database.backups.encryptionOn") }}
+              </span>
+              <span class="break-all font-mono text-[11px]">
+                {{ backup!.encryption_public_key }}
+              </span>
+            </span>
+            <span v-else class="text-[11px] text-muted-foreground">
+              {{ t("workload.database.backups.encryptionOff") }}
+            </span>
+          </dd>
+          <dt class="text-muted-foreground">
             {{ t("workload.database.backups.notifications") }}
           </dt>
           <dd class="space-x-2">
@@ -1206,6 +1248,32 @@ const currentProviderLabel = computed(() => {
             />
           </div>
 
+          <div class="space-y-1">
+            <Label for="bk-encryption-key" class="text-xs">
+              {{ t("workload.database.backups.encryptionKey") }}
+              <span class="text-muted-foreground">
+                {{ t("workload.database.backups.optional") }}
+              </span>
+            </Label>
+            <Input
+              id="bk-encryption-key"
+              v-model="encryptionKey"
+              class="h-9 font-mono text-sm"
+              :placeholder="
+                t('workload.database.backups.encryptionKeyPlaceholder')
+              "
+              :aria-invalid="encryptionKeyInvalid"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <p v-if="encryptionKeyInvalid" class="text-[11px] text-destructive">
+              {{ t("workload.database.backups.encryptionKeyInvalid") }}
+            </p>
+            <p class="text-[11px] text-muted-foreground">
+              {{ t("workload.database.backups.encryptionKeyHelp") }}
+            </p>
+          </div>
+
           <div class="grid gap-3 sm:grid-cols-2">
             <div class="space-y-1.5">
               <Label class="text-xs">
@@ -1349,6 +1417,19 @@ const currentProviderLabel = computed(() => {
               </div>
 
               <div
+                v-if="r.encrypted"
+                class="flex items-start gap-1.5 text-[11px] text-muted-foreground"
+              >
+                <Icon name="lucide:lock" class="mt-0.5 h-3 w-3 shrink-0" />
+                <span>
+                  <span class="font-medium text-foreground">
+                    {{ t("workload.database.backups.encrypted") }}
+                  </span>
+                  — {{ t("workload.database.backups.encryptedRestoreHelp") }}
+                </span>
+              </div>
+
+              <div
                 v-if="r.error"
                 class="mt-1 break-all rounded bg-destructive/10 p-2 font-mono text-[10px] text-destructive"
               >
@@ -1356,7 +1437,7 @@ const currentProviderLabel = computed(() => {
               </div>
 
               <div
-                v-if="r.task_id || (r.status === 'success' && r.object_key)"
+                v-if="r.task_id || canRestoreRun(r)"
                 class="flex justify-end gap-2 pt-1"
               >
                 <Button
@@ -1370,7 +1451,7 @@ const currentProviderLabel = computed(() => {
                   {{ t("workload.deployments.viewLogs") }}
                 </Button>
                 <Button
-                  v-if="r.status === 'success' && r.object_key"
+                  v-if="canRestoreRun(r)"
                   size="sm"
                   variant="outline"
                   class="h-7 px-2 text-[11px]"

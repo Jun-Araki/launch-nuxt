@@ -890,6 +890,12 @@ export interface DockerDatabaseBackup {
   notify_on_failure: boolean;
   cron_schedule?: string | null;
   enabled: boolean;
+  /**
+   * age public key ("age1…") dumps are encrypted to before upload.
+   * Absent when backups are uploaded unencrypted. Only the public key
+   * is ever stored, so encrypted runs cannot be restored from the UI.
+   */
+  encryption_public_key?: string | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -906,6 +912,8 @@ export interface DockerDatabaseBackupRun {
   // Links to the server-task running this backup; drives the live
   // "View Logs" console (ServerLogViewer entity="task").
   task_id?: string | null;
+  /** True when the uploaded object was encrypted with the backup's age key. */
+  encrypted?: boolean;
   created_at?: string;
 }
 
@@ -924,6 +932,11 @@ export interface ConfigureDockerBackupData {
   notify_on_failure: boolean;
   cron_schedule?: string;
   enabled: boolean;
+  /**
+   * age public key. Send an empty string to turn encryption off; the
+   * API keeps the stored key when the field is left out.
+   */
+  encryption_public_key?: string;
 }
 
 /**
