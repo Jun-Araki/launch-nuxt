@@ -461,6 +461,18 @@
     },
     "database": {
       "advanced": {
+        "aofDescription": "Redis keeps a snapshot by default, so a crash can lose the writes since the last snapshot. AOF logs every write and loses at most about one second.",
+        "aofFailed": "Unable to change AOF persistence",
+        "aofNeedsRunning": "Start the database to change this setting.",
+        "aofOff": "Off",
+        "aofOn": "On",
+        "aofQueued": "AOF persistence change queued",
+        "aofStatus": "AOF persistence",
+        "aofTitle": "Persistence",
+        "aofTurnOff": "Turn off AOF",
+        "aofTurnOffConfirmation": "Redis saves a snapshot and \"{name}\" restarts, so it is unavailable for a few seconds. No data is lost.",
+        "aofTurnOn": "Turn on AOF",
+        "aofTurnOnConfirmation": "Redis writes the current data to an AOF file and \"{name}\" restarts, so it is unavailable for a few seconds. No data is lost. While AOF is on, a backup cannot be restored into this database from here.",
         "copyName": "Copy name",
         "cpuLimitPlaceholder": "e.g. 0.5, 2",
         "cpuReservationPlaceholder": "e.g. 1024",

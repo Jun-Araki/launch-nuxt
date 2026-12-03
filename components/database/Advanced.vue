@@ -55,6 +55,13 @@ const runtimeSaving = ref(false);
 const rebuildLoading = ref(false);
 const deleteLoading = ref(false);
 
+// Redis AOF persistence. The backend recreates the container after
+// converting the data, so the toggle is only offered while the
+// database is running.
+const isRedis = computed(() => props.database.engine === "redis");
+const aofEnabled = ref(props.database.build_config?.redis_appendonly === true);
+const aofLoading = ref(false);
+
 // Re-seed when the parent refetches (status events, rebuild lands).
 watch(
   () => props.database,
@@ -66,6 +73,7 @@ watch(
     cpuReservation.value = (db.build_config?.cpu_reservation as string) || "";
     memoryReservation.value =
       (db.build_config?.memory_reservation as string) || "";
+    aofEnabled.value = db.build_config?.redis_appendonly === true;
   },
   { deep: true },
 );
@@ -116,6 +124,44 @@ const copyVolumeName = async () => {
 const confirmationDialog = ref<InstanceType<
   typeof import("~/components/shared/ConfirmationDialog.vue").default
 > | null>(null);
+
+const toggleAof = async () => {
+  if (!confirmationDialog.value) return;
+  const enable = !aofEnabled.value;
+  const actionLabel = enable
+    ? t("workload.database.advanced.aofTurnOn")
+    : t("workload.database.advanced.aofTurnOff");
+  const result = await confirmationDialog.value.show({
+    title: actionLabel,
+    description: enable
+      ? t("workload.database.advanced.aofTurnOnConfirmation", {
+          name: props.database.name,
+        })
+      : t("workload.database.advanced.aofTurnOffConfirmation", {
+          name: props.database.name,
+        }),
+    confirmText: actionLabel,
+    cancelText: t("workload.actions.cancel"),
+  });
+  if (!result.ok) return;
+
+  aofLoading.value = true;
+  try {
+    await dockerService.databases.setRedisAppendOnly(
+      props.database.server_id,
+      props.database.project_id,
+      props.database.id,
+      { enabled: enable },
+    );
+    aofEnabled.value = enable;
+    toast.success(t("workload.database.advanced.aofQueued"));
+  } catch (err: unknown) {
+    const e = err as { data?: { message?: string } };
+    toast.error(e.data?.message || t("workload.database.advanced.aofFailed"));
+  } finally {
+    aofLoading.value = false;
+  }
+};
 
 const rebuildDatabase = async () => {
   if (!confirmationDialog.value) return;
@@ -425,6 +471,65 @@ const deleteDatabase = async () => {
           {{ t("workload.actions.save") }}
         </Button>
       </CardFooter>
+    </Card>
+
+    <!-- ─── Persistence (Redis only) ──────────────────────────── -->
+    <Card v-if="isRedis">
+      <CardHeader class="p-4">
+        <CardTitle class="flex items-center gap-2 text-sm font-semibold">
+          <Icon name="lucide:save" class="h-4 w-4 text-muted-foreground" />
+          {{ t("workload.database.advanced.aofTitle") }}
+        </CardTitle>
+        <CardDescription class="text-xs">
+          {{ t("workload.database.advanced.aofDescription") }}
+        </CardDescription>
+      </CardHeader>
+
+      <CardContent class="p-4 pt-0">
+        <div
+          class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div class="min-w-0 space-y-0.5">
+            <p class="flex items-center gap-2 text-sm font-medium">
+              {{ t("workload.database.advanced.aofStatus") }}
+              <Badge
+                :variant="aofEnabled ? 'default' : 'secondary'"
+                class="h-5 text-[10px] uppercase"
+              >
+                {{
+                  aofEnabled
+                    ? t("workload.database.advanced.aofOn")
+                    : t("workload.database.advanced.aofOff")
+                }}
+              </Badge>
+            </p>
+            <p
+              v-if="props.database.status !== 'running'"
+              class="text-xs text-muted-foreground"
+            >
+              {{ t("workload.database.advanced.aofNeedsRunning") }}
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            :disabled="aofLoading || props.database.status !== 'running'"
+            class="shrink-0"
+            @click="toggleAof"
+          >
+            <Icon
+              v-if="aofLoading"
+              name="lucide:loader-2"
+              class="mr-2 h-3.5 w-3.5 animate-spin"
+            />
+            {{
+              aofEnabled
+                ? t("workload.database.advanced.aofTurnOff")
+                : t("workload.database.advanced.aofTurnOn")
+            }}
+          </Button>
+        </div>
+      </CardContent>
     </Card>
 
     <!-- ─── Danger Zone ───────────────────────────────────────── -->

@@ -2344,6 +2344,22 @@ export const dockerService = {
       );
     },
 
+    // Turn Redis AOF persistence on or off. Persists into
+    // build_config.redis_appendonly and recreates the container on the
+    // worker; the existing data is converted first, so nothing is lost.
+    setRedisAppendOnly: (
+      serverId: string,
+      projectId: string,
+      databaseId: string,
+      data: { enabled: boolean },
+    ) => {
+      const { post } = useApi();
+      return post<ApiResponse<DockerDatabase>>(
+        `/servers/${serverId}/docker/projects/${projectId}/databases/${databaseId}/redis-appendonly`,
+        data,
+      );
+    },
+
     // Update the Advanced subtab's runtime knobs — restart policy and
     // resource limits/reservations. Persists into build_config and
     // dispatches `docker update` over SSH so the change applies live.

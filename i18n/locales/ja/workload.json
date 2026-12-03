@@ -461,6 +461,18 @@
     },
     "database": {
       "advanced": {
+        "aofDescription": "Redis は既定でスナップショットだけを保存するため、クラッシュすると直前のスナップショット以降の書き込みを失うことがあります。AOF はすべての書き込みを記録し、失うのは最大でも約 1 秒分です。",
+        "aofFailed": "AOF 永続化を変更できませんでした",
+        "aofNeedsRunning": "この設定を変更するには、データベースを起動してください。",
+        "aofOff": "オフ",
+        "aofOn": "オン",
+        "aofQueued": "AOF 永続化の変更をキューに追加しました",
+        "aofStatus": "AOF 永続化",
+        "aofTitle": "永続化",
+        "aofTurnOff": "AOF をオフにする",
+        "aofTurnOffConfirmation": "Redis がスナップショットを保存し、「{name}」が再起動するため、数秒間利用できなくなります。データは失われません。",
+        "aofTurnOn": "AOF をオンにする",
+        "aofTurnOnConfirmation": "Redis が現在のデータを AOF ファイルに書き出し、「{name}」が再起動するため、数秒間利用できなくなります。データは失われません。AOF がオンの間は、この画面からこのデータベースへバックアップを復元できません。",
         "copyName": "名前をコピー",
         "cpuLimitPlaceholder": "例：0.5、2",
         "cpuReservationPlaceholder": "例：1024",
