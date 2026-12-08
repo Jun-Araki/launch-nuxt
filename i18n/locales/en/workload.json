@@ -653,7 +653,7 @@
       "restore": {
         "crossWarning": "This replaces the contents of {target} with the snapshot from {source}. All current data in {target} will be lost.",
         "description": "Replay this snapshot into a database. The target's current contents will be replaced, and this cannot be undone.",
-        "engineOnly": "Only {engine} databases on this server are listed. The source database is selected by default.",
+        "engineOnly": "Only {engine} databases on this server running version {version} or newer are listed. The source database is selected by default.",
         "failed": "Restore failed",
         "intoTarget": "Restore into target",
         "loadFailed": "Failed to load candidate databases",

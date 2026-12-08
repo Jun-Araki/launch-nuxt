@@ -16,6 +16,7 @@ import {
   type DockerDatabase,
   type DockerDatabaseBackupRun,
 } from "~/services/dockerService";
+import { compatibleRestoreTargets } from "~/utils/restoreCompatibility";
 
 // Restore-from-snapshot dialog. Triggered from the backup history sheet
 // (Backups.vue) when the user picks a successful run and clicks
@@ -69,12 +70,13 @@ const loadCandidates = async () => {
     const res = await dockerService.databases.listForServer(
       props.sourceDatabase.server_id,
     );
-    // Filter to same-engine only — backend would reject cross-engine
-    // restores anyway, but hiding them client-side gives a cleaner
-    // dropdown UX. The source DB itself always stays in the list
-    // (it's the default target).
-    candidates.value = (res.data ?? []).filter(
-      (d) => d.engine === props.sourceDatabase.engine,
+    // Keep only targets the backend accepts: same engine and the same or
+    // a newer version. An older engine cannot read a newer snapshot, so
+    // offering it would only lead to a rejected request. The source DB
+    // itself always stays in the list (it's the default target).
+    candidates.value = compatibleRestoreTargets(
+      props.sourceDatabase,
+      res.data ?? [],
     );
   } catch (err: unknown) {
     const e = err as { data?: { message?: string } };
@@ -237,6 +239,7 @@ const handleRestore = async () => {
           {{
             t("workload.database.restore.engineOnly", {
               engine: sourceDatabase.engine,
+              version: sourceDatabase.engine_version,
             })
           }}
         </p>
