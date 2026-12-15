@@ -44,50 +44,51 @@ const open = defineModel<boolean>("open", { default: false });
 const { t } = useI18n();
 const { effectiveLocale } = useLocalePreference();
 
-// All same-engine candidates on the same server — populated lazily
-// the first time the dialog opens.
 const candidates = ref<DockerDatabase[]>([]);
 const loadingCandidates = ref(false);
-// Selected target ID. Defaults to the source DB (today's restore
-// behaviour); changing the dropdown sends a `target_database_id`
-// to the backend.
-const selectedTargetId = ref<string>("");
+const selectedTargetId = ref("");
 const restoring = ref(false);
 
-// Reset every time the dialog re-opens so a stale selection from a
-// previous open doesn't carry over.
-watch(open, async (isOpen) => {
-  if (!isOpen) return;
-  selectedTargetId.value = props.sourceDatabase.id;
-  if (candidates.value.length === 0) {
-    await loadCandidates();
-  }
-});
-
-const loadCandidates = async () => {
-  loadingCandidates.value = true;
-  try {
-    const res = await dockerService.databases.listForServer(
-      props.sourceDatabase.server_id,
-    );
-    // Keep only targets the backend accepts: same engine and the same or
-    // a newer version. An older engine cannot read a newer snapshot, so
-    // offering it would only lead to a rejected request. The source DB
-    // itself always stays in the list (it's the default target).
-    candidates.value = compatibleRestoreTargets(
-      props.sourceDatabase,
-      res.data ?? [],
-    );
-  } catch (err: unknown) {
-    const e = err as { data?: { message?: string } };
-    toast.error(e.data?.message || t("workload.database.restore.loadFailed"));
-    // Fall back to just the source so the user can still restore in-
-    // place even if the listing fails.
-    candidates.value = [props.sourceDatabase];
-  } finally {
-    loadingCandidates.value = false;
-  }
-};
+watch(
+  [
+    open,
+    () => props.sourceDatabase.id,
+    () => props.sourceDatabase.server_id,
+    () => props.sourceDatabase.team_id,
+    () => props.sourceDatabase.engine,
+    () => props.sourceDatabase.engine_version,
+  ],
+  async ([isOpen], _previous, onCleanup) => {
+    if (!isOpen) return;
+    let current = true;
+    onCleanup(() => {
+      current = false;
+    });
+    const source = props.sourceDatabase;
+    selectedTargetId.value = source.id;
+    candidates.value = [];
+    loadingCandidates.value = true;
+    try {
+      const res = await dockerService.databases.listForServer(source.server_id);
+      if (!current) return;
+      candidates.value = compatibleRestoreTargets(
+        source,
+        (res.data ?? []).filter(
+          (db) =>
+            db.server_id === source.server_id && db.team_id === source.team_id,
+        ),
+      );
+    } catch (err: unknown) {
+      if (!current) return;
+      const e = err as { data?: { message?: string } };
+      toast.error(e.data?.message || t("workload.database.restore.loadFailed"));
+      candidates.value = [source];
+    } finally {
+      if (current) loadingCandidates.value = false;
+    }
+  },
+  { immediate: true },
+);
 
 // Show "Backup taken X ago" so the user has time context without
 // needing to read the raw timestamp.
@@ -122,7 +123,7 @@ const handleRestore = async () => {
     toast.error(t("workload.database.restore.noRun"));
     return;
   }
-  if (!selectedTargetId.value) {
+  if (!selectedTarget.value) {
     toast.error(t("workload.database.restore.selectTarget"));
     return;
   }
@@ -207,12 +208,14 @@ const handleRestore = async () => {
         </Label>
         <Select
           :model-value="selectedTargetId"
+          :disabled="loadingCandidates || restoring"
           @update:model-value="(v) => (selectedTargetId = String(v))"
         >
           <SelectTrigger id="restore-target" class="h-9 text-sm">
             <SelectValue
               :placeholder="t('workload.database.restore.selectTarget')"
-            />
+              >{{ selectedTarget?.name }}</SelectValue
+            >
           </SelectTrigger>
           <SelectContent>
             <SelectItem v-for="d in candidates" :key="d.id" :value="d.id">
@@ -293,7 +296,7 @@ const handleRestore = async () => {
         <Button
           size="sm"
           variant="destructive"
-          :disabled="restoring || !run || !selectedTargetId"
+          :disabled="restoring || !run || !selectedTarget"
           @click="handleRestore"
         >
           <Icon

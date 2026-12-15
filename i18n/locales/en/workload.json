@@ -651,8 +651,8 @@
         "empty": "The database has not started yet. Logs will appear here once its container is running."
       },
       "restore": {
-        "crossWarning": "This replaces the contents of {target} with the snapshot from {source}. All current data in {target} will be lost.",
-        "description": "Replay this snapshot into a database. The target's current contents will be replaced, and this cannot be undone.",
+        "crossWarning": "Restoring the snapshot from {source} can overwrite data in {target}. Check the destination before continuing.",
+        "description": "Choose where to restore this snapshot. This action cannot be undone.",
         "engineOnly": "Only {engine} databases on this server running version {version} or newer are listed. The source database is selected by default.",
         "failed": "Restore failed",
         "intoTarget": "Restore into target",
@@ -663,7 +663,7 @@
         "restoreInto": "Restore into",
         "restored": "Database restored from snapshot",
         "restoredInto": "Snapshot restored into {name}",
-        "sameWarning": "This replaces the current contents of {name} with the snapshot data. Any changes made since the snapshot was taken will be lost.",
+        "sameWarning": "Restoring this snapshot can overwrite changes made to {name} since the backup.",
         "selectTarget": "Select a target database",
         "snapshot": "Snapshot",
         "source": "source",
