@@ -272,7 +272,7 @@
     "application": {
       "create": {
         "autoDetectBuilder": "Auto-detect (Dockerfile, otherwise Nixpacks)",
-        "buildContextHelp": "Directory the build runs in, relative to the repository root. Leave blank for the repository root. The Dockerfile path stays relative to the repository root.",
+        "buildContextHelp": "Directory the build runs in, relative to the repository root. Leave blank for the repository root. A Dockerfile path you enter stays relative to the repository root. If you leave it blank, the Dockerfile in this directory is used.",
         "chooseBuilder": "Choose builder",
         "description": "Register a single-container workload. Once created, deployment pulls or builds the image and starts the container on the Docker server.",
         "dockerfileContentsHelp": "The Dockerfile is stored as-is; deployment reuses it without fetching it again. Maximum size is 64 KB.",
@@ -310,7 +310,7 @@
       },
       "advanced": {
         "buildDescription": "How Launch builds the image from your repository.",
-        "buildContextHelp": "Directory the build runs in, relative to the repository root. The Dockerfile location stays relative to the repository root.",
+        "buildContextHelp": "Directory the build runs in, relative to the repository root. A Dockerfile location you enter stays relative to the repository root. If you leave it blank, the Dockerfile in this directory is used.",
         "buildContextPlaceholder": "e.g. apps/api — blank uses the repository root",
         "buildSaveFailed": "Failed to update build settings",
         "buildSavedNextDeploy": "Build settings saved — applies on next deploy",
