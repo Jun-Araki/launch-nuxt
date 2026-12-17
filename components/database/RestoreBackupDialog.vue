@@ -2,6 +2,7 @@
 import { formatDistanceToNow } from "date-fns";
 import { enUS, ja } from "date-fns/locale";
 import { toast } from "vue-sonner";
+import { restoreBlockedByAof } from "~/utils/redisPersistence";
 import {
   Dialog,
   DialogContent,
@@ -16,7 +17,6 @@ import {
   type DockerDatabase,
   type DockerDatabaseBackupRun,
 } from "~/services/dockerService";
-import { restoreBlockedByAof } from "~/utils/redisPersistence";
 
 // Restore-from-snapshot dialog. Triggered from the backup history sheet
 // (Backups.vue) when the user picks a successful run and clicks
