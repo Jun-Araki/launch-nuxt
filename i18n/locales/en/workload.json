@@ -663,6 +663,8 @@
         "empty": "The database has not started yet. Logs will appear here once its container is running."
       },
       "restore": {
+        "aofBlocked": "{name} runs with AOF persistence on, so it would ignore the restored snapshot. Turn AOF off in Advanced, restore, then turn AOF on again.",
+        "aofOn": "AOF on",
         "crossWarning": "This replaces the contents of {target} with the snapshot from {source}. All current data in {target} will be lost.",
         "description": "Replay this snapshot into a database. The target's current contents will be replaced, and this cannot be undone.",
         "engineOnly": "Only {engine} databases on this server are listed. The source database is selected by default.",

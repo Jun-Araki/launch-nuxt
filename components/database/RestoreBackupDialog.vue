@@ -16,6 +16,7 @@ import {
   type DockerDatabase,
   type DockerDatabaseBackupRun,
 } from "~/services/dockerService";
+import { restoreBlockedByAof } from "~/utils/redisPersistence";
 
 // Restore-from-snapshot dialog. Triggered from the backup history sheet
 // (Backups.vue) when the user picks a successful run and clicks
@@ -54,21 +55,27 @@ const selectedTargetId = ref<string>("");
 const restoring = ref(false);
 
 // Reset every time the dialog re-opens so a stale selection from a
-// previous open doesn't carry over.
+// previous open doesn't carry over. The list is fetched again on every
+// open: whether a target can be restored into depends on its current
+// settings, which may have changed since the last open.
 watch(open, async (isOpen) => {
   if (!isOpen) return;
   selectedTargetId.value = props.sourceDatabase.id;
-  if (candidates.value.length === 0) {
-    await loadCandidates();
-  }
+  await loadCandidates();
 });
 
+// Counts the list requests, so an answer that arrives after a newer
+// request was sent is dropped.
+let candidatesRequest = 0;
+
 const loadCandidates = async () => {
+  const request = ++candidatesRequest;
   loadingCandidates.value = true;
   try {
     const res = await dockerService.databases.listForServer(
       props.sourceDatabase.server_id,
     );
+    if (request !== candidatesRequest) return;
     // Filter to same-engine only — backend would reject cross-engine
     // restores anyway, but hiding them client-side gives a cleaner
     // dropdown UX. The source DB itself always stays in the list
@@ -77,13 +84,14 @@ const loadCandidates = async () => {
       (d) => d.engine === props.sourceDatabase.engine,
     );
   } catch (err: unknown) {
+    if (request !== candidatesRequest) return;
     const e = err as { data?: { message?: string } };
     toast.error(e.data?.message || t("workload.database.restore.loadFailed"));
     // Fall back to just the source so the user can still restore in-
     // place even if the listing fails.
     candidates.value = [props.sourceDatabase];
   } finally {
-    loadingCandidates.value = false;
+    if (request === candidatesRequest) loadingCandidates.value = false;
   }
 };
 
@@ -114,6 +122,19 @@ const isCrossDatabase = computed(
 const selectedTarget = computed(
   () => candidates.value.find((d) => d.id === selectedTargetId.value) || null,
 );
+
+// The API refuses a restore into a Redis that runs with AOF on. The
+// source stays listed because it is the default target, so the rule is
+// shown on the selection and the button, not by hiding the row. Until
+// the list has loaded, the source is judged from the prop.
+const targetBlockedByAof = computed(() => {
+  const target =
+    selectedTarget.value ??
+    (selectedTargetId.value === props.sourceDatabase.id
+      ? props.sourceDatabase
+      : null);
+  return target ? restoreBlockedByAof(target) : false;
+});
 
 const handleRestore = async () => {
   if (!props.run) {
@@ -213,7 +234,12 @@ const handleRestore = async () => {
             />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem v-for="d in candidates" :key="d.id" :value="d.id">
+            <SelectItem
+              v-for="d in candidates"
+              :key="d.id"
+              :value="d.id"
+              :disabled="restoreBlockedByAof(d) && d.id !== sourceDatabase.id"
+            >
               <span class="flex items-center gap-2">
                 <span class="font-medium">{{ d.name }}</span>
                 <span
@@ -221,6 +247,12 @@ const handleRestore = async () => {
                   class="rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase text-muted-foreground"
                 >
                   {{ t("workload.database.restore.source") }}
+                </span>
+                <span
+                  v-if="restoreBlockedByAof(d)"
+                  class="rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase text-muted-foreground"
+                >
+                  {{ t("workload.database.restore.aofOn") }}
                 </span>
               </span>
             </SelectItem>
@@ -237,6 +269,16 @@ const handleRestore = async () => {
           {{
             t("workload.database.restore.engineOnly", {
               engine: sourceDatabase.engine,
+            })
+          }}
+        </p>
+        <p
+          v-if="targetBlockedByAof"
+          class="text-[11px] text-amber-700 dark:text-amber-400"
+        >
+          {{
+            t("workload.database.restore.aofBlocked", {
+              name: selectedTarget?.name ?? sourceDatabase.name,
             })
           }}
         </p>
@@ -290,7 +332,9 @@ const handleRestore = async () => {
         <Button
           size="sm"
           variant="destructive"
-          :disabled="restoring || !run || !selectedTargetId"
+          :disabled="
+            restoring || !run || !selectedTargetId || targetBlockedByAof
+          "
           @click="handleRestore"
         >
           <Icon
