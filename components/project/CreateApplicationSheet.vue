@@ -764,12 +764,13 @@ const submit = async () => {
             <Input
               id="app-dockerfile-path"
               v-model="gitDockerfilePath"
-              placeholder="./Dockerfile"
+              placeholder="docker/Dockerfile"
               autocomplete="off"
             />
             <p class="text-xs text-muted-foreground">
               {{ t("workload.application.create.dockerfilePathBefore") }}
-              <code>./Dockerfile</code>{{ t("workload.punctuation.period") }}
+              <code>docker/Dockerfile</code
+              >{{ t("workload.punctuation.period") }}
             </p>
           </div>
 
