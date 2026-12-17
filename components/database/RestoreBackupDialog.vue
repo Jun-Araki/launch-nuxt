@@ -53,6 +53,8 @@ const loadingCandidates = ref(false);
 // to the backend.
 const selectedTargetId = ref<string>("");
 const restoring = ref(false);
+// Counts the opens, to tell when an answer belongs to an earlier one.
+let candidatesOpen = 0;
 
 // Reset every time the dialog re-opens so a stale selection from a
 // previous open doesn't carry over. The list is fetched again on every
@@ -67,9 +69,6 @@ watch(open, async (isOpen) => {
   // older than the list it replaced, so the list is fetched once more.
   if (request !== candidatesOpen) await loadCandidates();
 });
-
-// Counts the opens, to tell when an answer belongs to an earlier one.
-let candidatesOpen = 0;
 
 const loadCandidates = async () => {
   loadingCandidates.value = true;
