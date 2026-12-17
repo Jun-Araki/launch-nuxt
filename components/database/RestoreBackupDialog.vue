@@ -61,21 +61,22 @@ const restoring = ref(false);
 watch(open, async (isOpen) => {
   if (!isOpen) return;
   selectedTargetId.value = props.sourceDatabase.id;
+  const request = ++candidatesOpen;
   await loadCandidates();
+  // An answer that lands after a newer open has asked again may be
+  // older than the list it replaced, so the list is fetched once more.
+  if (request !== candidatesOpen) await loadCandidates();
 });
 
-// Counts the list requests, so an answer that arrives after a newer
-// request was sent is dropped.
-let candidatesRequest = 0;
+// Counts the opens, to tell when an answer belongs to an earlier one.
+let candidatesOpen = 0;
 
 const loadCandidates = async () => {
-  const request = ++candidatesRequest;
   loadingCandidates.value = true;
   try {
     const res = await dockerService.databases.listForServer(
       props.sourceDatabase.server_id,
     );
-    if (request !== candidatesRequest) return;
     // Filter to same-engine only — backend would reject cross-engine
     // restores anyway, but hiding them client-side gives a cleaner
     // dropdown UX. The source DB itself always stays in the list
@@ -84,14 +85,13 @@ const loadCandidates = async () => {
       (d) => d.engine === props.sourceDatabase.engine,
     );
   } catch (err: unknown) {
-    if (request !== candidatesRequest) return;
     const e = err as { data?: { message?: string } };
     toast.error(e.data?.message || t("workload.database.restore.loadFailed"));
     // Fall back to just the source so the user can still restore in-
     // place even if the listing fails.
     candidates.value = [props.sourceDatabase];
   } finally {
-    if (request === candidatesRequest) loadingCandidates.value = false;
+    loadingCandidates.value = false;
   }
 };
 
