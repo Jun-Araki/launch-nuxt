@@ -94,6 +94,9 @@ interface BackupState {
   notifyOnFailure: boolean;
   enabled: boolean;
   encryptionKey: string;
+  loadedEncryptionKey: string;
+  loadFailed: boolean;
+  dialogRefreshing: boolean;
   saving: boolean;
   liveStep: string;
   liveStepRunId: string;
@@ -113,6 +116,7 @@ const RUN_RECONCILE_MAX_ATTEMPTS = 60;
 let activeRunRequestToken = 0;
 let pendingManualRunRequestToken: number | null = null;
 let loadRequestToken = 0;
+let dialogRequestToken = 0;
 let componentUnmounted = false;
 let logRefreshTimer: ReturnType<typeof setTimeout> | undefined;
 let runReconcileTimer: ReturnType<typeof setTimeout> | undefined;
@@ -143,6 +147,9 @@ const state = reactive({
   notifyOnFailure: true,
   enabled: true,
   encryptionKey: "",
+  loadedEncryptionKey: "",
+  loadFailed: false,
+  dialogRefreshing: false,
   saving: false,
   liveStep: "",
   liveStepRunId: "",
@@ -174,6 +181,9 @@ const {
   notifyOnFailure,
   enabled,
   encryptionKey,
+  loadedEncryptionKey,
+  loadFailed,
+  dialogRefreshing,
   saving,
   liveStep,
   liveStepRunId,
@@ -238,14 +248,23 @@ onBeforeUnmount(() => {
   componentUnmounted = true;
   pendingManualRunRequestToken = null;
   loadRequestToken++;
+  dialogRequestToken++;
   invalidateRunConsole();
   resetLiveStepOwnership();
 });
 
+// The object key suffix is checked as well as the flag: an API that
+// predates the flag (a rolled-back deploy) neither sends it nor refuses
+// the restore, and the object in the bucket is still ciphertext.
+const ENCRYPTED_OBJECT_SUFFIX = ".age";
+const isEncryptedRun = (run: DockerDatabaseBackupRun) =>
+  Boolean(run.encrypted) ||
+  Boolean(run.object_key?.endsWith(ENCRYPTED_OBJECT_SUFFIX));
+
 // An encrypted run cannot be restored here: Launch only has the public
 // key, and the API refuses the request.
 const canRestoreRun = (run: DockerDatabaseBackupRun) =>
-  run.status === "success" && Boolean(run.object_key) && !run.encrypted;
+  run.status === "success" && Boolean(run.object_key) && !isEncryptedRun(run);
 
 const openRestoreDialog = (run: DockerDatabaseBackupRun) => {
   restoreRun.value = run;
@@ -289,8 +308,16 @@ const encryptionKeyInvalid = computed(() => {
   return key.length > 0 && !AGE_PUBLIC_KEY_PATTERN.test(key);
 });
 
+// Clearing a stored key switches encryption off on save. Said under the
+// field, because nothing else on the form marks it as a downgrade.
+const encryptionWillTurnOff = computed(
+  () =>
+    loadedEncryptionKey.value !== "" && encryptionKey.value.trim().length === 0,
+);
+
 const canSubmit = computed(() => {
   if (saving.value) return false;
+  if (dialogRefreshing.value) return false;
   if (!storageProviderId.value) return false;
   if (cronSchedule.value.trim().length === 0) return false;
   if (retention.value < 1) return false;
@@ -316,10 +343,14 @@ const load = async () => {
     backup.value = cfgRes.data ?? null;
     runs.value = runsRes.data ?? [];
     providers.value = (provRes.data ?? []).filter((p) => p.provider === "s3");
+    loadFailed.value = false;
   } catch (err: unknown) {
     if (requestToken !== loadRequestToken || databaseId !== props.database.id) {
       return;
     }
+    // Not the same as "no backup configured": a config may exist that
+    // could not be read, and creating one here would overwrite it.
+    loadFailed.value = true;
     const e = err as { data?: { message?: string } };
     toast.error(e.data?.message || t("workload.database.backups.loadFailed"));
   } finally {
@@ -349,6 +380,9 @@ watch(
     resetLiveStepOwnership();
     backup.value = null;
     runs.value = [];
+    loadFailed.value = false;
+    dialogRequestToken++;
+    dialogRefreshing.value = false;
     dialogOpen.value = false;
     historySheetOpen.value = false;
     restoreDialogOpen.value = false;
@@ -636,7 +670,7 @@ useDockerBackupEvents(teamId, (data, event) => {
   load();
 });
 
-const openDialog = () => {
+const populateForm = () => {
   if (backup.value) {
     storageProviderId.value = backup.value.storage_provider_id;
     databaseName.value = backup.value.database_name ?? "";
@@ -658,7 +692,43 @@ const openDialog = () => {
     enabled.value = true;
     encryptionKey.value = "";
   }
+  loadedEncryptionKey.value = encryptionKey.value;
+};
+
+// The form is filled from the cached config so it opens at once, then
+// from a fresh read. Without the second step a tab that has been open
+// since before someone else set a key would save over it.
+const refreshDialogConfig = async () => {
+  const requestToken = ++dialogRequestToken;
+  const databaseId = props.database.id;
+  const ownsDialog = () =>
+    requestToken === dialogRequestToken &&
+    databaseId === props.database.id &&
+    dialogOpen.value;
+  dialogRefreshing.value = true;
+  try {
+    const res = await dockerService.databases.getBackup(
+      props.database.server_id,
+      props.database.project_id,
+      databaseId,
+    );
+    if (!ownsDialog()) return;
+    backup.value = res.data ?? null;
+    loadFailed.value = false;
+    populateForm();
+  } catch (err: unknown) {
+    if (!ownsDialog()) return;
+    const e = err as { data?: { message?: string } };
+    toast.error(e.data?.message || t("workload.database.backups.loadFailed"));
+  } finally {
+    if (requestToken === dialogRequestToken) dialogRefreshing.value = false;
+  }
+};
+
+const openDialog = () => {
+  populateForm();
   dialogOpen.value = true;
+  void refreshDialogConfig();
 };
 
 const saveConfig = async () => {
@@ -666,6 +736,15 @@ const saveConfig = async () => {
     toast.error(t("workload.database.backups.selectProvider"));
     return;
   }
+  // A refresh still in flight must not refill the form under the save.
+  dialogRequestToken++;
+  dialogRefreshing.value = false;
+  // The key is sent only when the field was changed. The API keeps the
+  // stored key when the field is left out, so a form that was filled
+  // from a stale or failed read cannot switch encryption off. An empty
+  // string, sent when the field was cleared, is what turns it off.
+  const key = encryptionKey.value.trim();
+  const sentKey = key !== loadedEncryptionKey.value ? key : undefined;
   saving.value = true;
   try {
     const res = await dockerService.databases.configureBackup(
@@ -681,18 +760,24 @@ const saveConfig = async () => {
         notify_on_failure: notifyOnFailure.value,
         cron_schedule: cronSchedule.value.trim() || undefined,
         enabled: enabled.value,
-        // Always sent, empty included: an empty string is how the API
-        // is told to turn encryption off.
-        encryption_public_key: encryptionKey.value.trim(),
+        ...(sentKey !== undefined ? { encryption_public_key: sentKey } : {}),
       },
     );
     backup.value = res.data;
     resetLiveStepOwnership();
-    toast.success(
-      isEditing.value
-        ? t("workload.database.backups.updated")
-        : t("workload.database.backups.created"),
-    );
+    // An API that predates the field accepts the request and ignores
+    // the key. Reporting success then would leave the user believing
+    // their backups are encrypted.
+    const storedKey = res.data?.encryption_public_key ?? "";
+    if (sentKey !== undefined && storedKey !== sentKey) {
+      toast.error(t("workload.database.backups.encryptionNotApplied"));
+    } else {
+      toast.success(
+        isEditing.value
+          ? t("workload.database.backups.updated")
+          : t("workload.database.backups.created"),
+      );
+    }
     dialogOpen.value = false;
   } catch (err: unknown) {
     const e = err as { data?: { message?: string } };
@@ -913,7 +998,7 @@ const currentProviderLabel = computed(() => {
       </div>
 
       <Button
-        v-if="!isConfigured"
+        v-if="!isConfigured && !loadFailed"
         size="sm"
         :disabled="!hasProviders"
         @click="openDialog"
@@ -924,7 +1009,19 @@ const currentProviderLabel = computed(() => {
     </div>
 
     <SharedEmptyState
-      v-if="!loading && !hasProviders"
+      v-if="!loading && loadFailed && !isConfigured"
+      icon="lucide:alert-triangle"
+      :title="t('workload.database.backups.loadFailed')"
+      :description="t('workload.database.backups.loadFailedDescription')"
+    >
+      <Button size="sm" variant="outline" @click="load">
+        <Icon name="lucide:refresh-cw" class="mr-2 h-3.5 w-3.5" />
+        {{ t("workload.database.backups.loadRetry") }}
+      </Button>
+    </SharedEmptyState>
+
+    <SharedEmptyState
+      v-else-if="!loading && !hasProviders"
       icon="lucide:cloud-off"
       :title="t('workload.database.backups.noProviders')"
       :description="t('workload.database.backups.noProvidersDescription')"
@@ -1269,6 +1366,12 @@ const currentProviderLabel = computed(() => {
             <p v-if="encryptionKeyInvalid" class="text-[11px] text-destructive">
               {{ t("workload.database.backups.encryptionKeyInvalid") }}
             </p>
+            <p
+              v-if="encryptionWillTurnOff"
+              class="text-[11px] text-amber-600 dark:text-amber-400"
+            >
+              {{ t("workload.database.backups.encryptionKeyClearWarning") }}
+            </p>
             <p class="text-[11px] text-muted-foreground">
               {{ t("workload.database.backups.encryptionKeyHelp") }}
             </p>
@@ -1417,7 +1520,7 @@ const currentProviderLabel = computed(() => {
               </div>
 
               <div
-                v-if="r.encrypted"
+                v-if="isEncryptedRun(r)"
                 class="flex items-start gap-1.5 text-[11px] text-muted-foreground"
               >
                 <Icon name="lucide:lock" class="mt-0.5 h-3 w-3 shrink-0" />

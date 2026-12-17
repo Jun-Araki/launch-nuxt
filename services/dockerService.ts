@@ -934,7 +934,8 @@ export interface ConfigureDockerBackupData {
   enabled: boolean;
   /**
    * age public key. Send an empty string to turn encryption off; the
-   * API keeps the stored key when the field is left out.
+   * API keeps the stored key when the field is left out. The form
+   * leaves it out unless the field was changed.
    */
   encryption_public_key?: string;
 }

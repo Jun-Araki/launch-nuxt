@@ -693,3 +693,240 @@ describe("database backup activity", () => {
     wrapper.unmount();
   });
 });
+
+describe("database backup encryption", () => {
+  // Public half of a throwaway key; the identity was discarded.
+  const ageKey =
+    "age13qat0skylk0wc7pt3njqxhratxaundvul7wfkuhy82crhlj7s30q5wfqj2";
+  const encryptedBackup = { ...configuredBackup, encryption_public_key: ageKey };
+  const sentPayload = () =>
+    mocks.configureBackup.mock.calls.at(-1)?.[3] as Record<string, unknown>;
+
+  beforeEach(() => {
+    mocks.getBackup.mockReset().mockResolvedValue({ data: configuredBackup });
+    mocks.listBackupRuns.mockReset().mockResolvedValue({ data: [] });
+    mocks.configureBackup
+      .mockReset()
+      .mockResolvedValue({ data: configuredBackup });
+    mocks.api.mockReset().mockResolvedValue({
+      data: [{ id: 1, name: "S3", provider: "s3" }],
+    });
+    mocks.success.mockReset();
+    mocks.error.mockReset();
+    vi.stubGlobal("$api", mocks.api);
+    vi.stubGlobal("useAuth", () => ({ user }));
+    vi.stubGlobal("useDockerBackupEvents", () => undefined);
+    vi.stubGlobal("computed", computed);
+    vi.stubGlobal("nextTick", nextTick);
+    vi.stubGlobal("onBeforeUnmount", onBeforeUnmount);
+    vi.stubGlobal("onMounted", onMounted);
+    vi.stubGlobal("reactive", reactive);
+    vi.stubGlobal("ref", ref);
+    vi.stubGlobal("toRefs", toRefs);
+    vi.stubGlobal("watch", watch);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("offers no restore for an encrypted run, flagged or not", async () => {
+    mocks.listBackupRuns.mockResolvedValue({
+      data: [
+        {
+          id: "run-flagged",
+          status: "success",
+          object_key: "acme/2026-12-03/run-flagged.sql.gz.age",
+          encrypted: true,
+        },
+        {
+          // What an API from before the flag returns for the same object.
+          id: "run-unflagged",
+          status: "success",
+          object_key: "acme/2026-12-03/run-unflagged.sql.gz.age",
+        },
+        {
+          id: "run-plain",
+          status: "success",
+          object_key: "acme/2026-12-03/run-plain.sql.gz",
+          encrypted: false,
+        },
+      ],
+    });
+    const wrapper = mountComponent();
+    await flushPromises();
+    const setup = setupState(wrapper);
+    const [flagged, unflagged, plain] = setup.runs;
+
+    expect(setup.canRestoreRun(flagged)).toBe(false);
+    expect(setup.canRestoreRun(unflagged)).toBe(false);
+    expect(setup.canRestoreRun(plain)).toBe(true);
+    expect(wrapper.text().match(/Encrypted with your age key/g)).toHaveLength(
+      2,
+    );
+    wrapper.unmount();
+  });
+
+  it("blocks saving while the key has the wrong shape", async () => {
+    const wrapper = mountComponent();
+    await flushPromises();
+    const setup = setupState(wrapper);
+    setup.openDialog();
+    await flushPromises();
+    expect(setup.canSubmit).toBe(true);
+
+    setSetupRef(wrapper, "encryptionKey", ageKey.slice(0, -1));
+    expect(setup.encryptionKeyInvalid).toBe(true);
+    expect(setup.canSubmit).toBe(false);
+
+    setSetupRef(wrapper, "encryptionKey", `  ${ageKey}\n`);
+    expect(setup.encryptionKeyInvalid).toBe(false);
+    expect(setup.canSubmit).toBe(true);
+    wrapper.unmount();
+  });
+
+  it("fills the stored key and leaves it out of an unrelated save", async () => {
+    mocks.getBackup.mockResolvedValue({ data: encryptedBackup });
+    mocks.configureBackup.mockResolvedValue({ data: encryptedBackup });
+    const wrapper = mountComponent();
+    await flushPromises();
+    const setup = setupState(wrapper);
+
+    setup.openDialog();
+    await flushPromises();
+    expect(setup.encryptionKey).toBe(ageKey);
+
+    await setup.saveConfig();
+    expect(sentPayload()).not.toHaveProperty("encryption_public_key");
+    expect(mocks.success).toHaveBeenCalledWith("Backup configuration updated");
+    wrapper.unmount();
+  });
+
+  it("sends a new key and an empty string for a cleared one", async () => {
+    mocks.configureBackup.mockResolvedValueOnce({ data: encryptedBackup });
+    const wrapper = mountComponent();
+    await flushPromises();
+    const setup = setupState(wrapper);
+
+    setup.openDialog();
+    await flushPromises();
+    setSetupRef(wrapper, "encryptionKey", ` ${ageKey} `);
+    expect(setup.encryptionWillTurnOff).toBe(false);
+    await setup.saveConfig();
+    expect(sentPayload().encryption_public_key).toBe(ageKey);
+
+    mocks.getBackup.mockResolvedValue({ data: encryptedBackup });
+    setup.openDialog();
+    await flushPromises();
+    setSetupRef(wrapper, "encryptionKey", "  ");
+    await nextTick();
+    expect(setup.encryptionWillTurnOff).toBe(true);
+    expect(wrapper.text()).toContain("turns encryption off");
+    await setup.saveConfig();
+    expect(sentPayload().encryption_public_key).toBe("");
+    expect(mocks.error).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it("reads the config again when the form opens", async () => {
+    const wrapper = mountComponent();
+    await flushPromises();
+    const setup = setupState(wrapper);
+
+    // Someone else set a key after this tab loaded.
+    let resolveRefresh!: (value: { data: typeof encryptedBackup }) => void;
+    mocks.getBackup.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveRefresh = resolve;
+      }),
+    );
+    setup.openDialog();
+    expect(setup.encryptionKey).toBe("");
+    expect(setup.canSubmit).toBe(false);
+
+    resolveRefresh({ data: encryptedBackup });
+    await flushPromises();
+    expect(setup.encryptionKey).toBe(ageKey);
+    expect(setup.canSubmit).toBe(true);
+    wrapper.unmount();
+  });
+
+  it("keeps a key it could not see when the refresh fails", async () => {
+    const wrapper = mountComponent();
+    await flushPromises();
+    const setup = setupState(wrapper);
+
+    mocks.getBackup.mockRejectedValueOnce({ data: { message: "Timed out" } });
+    setup.openDialog();
+    await flushPromises();
+    expect(mocks.error).toHaveBeenCalledWith("Timed out");
+
+    await setup.saveConfig();
+    expect(sentPayload()).not.toHaveProperty("encryption_public_key");
+    wrapper.unmount();
+  });
+
+  it("drops a refresh that arrives after the database changed", async () => {
+    const wrapper = mountComponent();
+    await flushPromises();
+    const setup = setupState(wrapper);
+
+    let resolveRefresh!: (value: { data: typeof encryptedBackup }) => void;
+    mocks.getBackup.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveRefresh = resolve;
+      }),
+    );
+    setup.openDialog();
+    await wrapper.setProps({ database: database("database-2") });
+    await flushPromises();
+    resolveRefresh({ data: encryptedBackup });
+    await flushPromises();
+
+    expect(setup.dialogOpen).toBe(false);
+    expect(setup.dialogRefreshing).toBe(false);
+    expect(setup.backup.encryption_public_key).toBeUndefined();
+    expect(setup.encryptionKey).toBe("");
+    wrapper.unmount();
+  });
+
+  it("does not report success when the API ignored the key", async () => {
+    // An API from before the field answers 200 and returns no key.
+    const wrapper = mountComponent();
+    await flushPromises();
+    const setup = setupState(wrapper);
+
+    setup.openDialog();
+    await flushPromises();
+    setSetupRef(wrapper, "encryptionKey", ageKey);
+    await setup.saveConfig();
+
+    expect(mocks.success).not.toHaveBeenCalled();
+    expect(mocks.error).toHaveBeenCalledWith(
+      expect.stringContaining("the encryption key was not applied"),
+    );
+    expect(setup.dialogOpen).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("does not offer to create a backup after a failed load", async () => {
+    mocks.getBackup.mockRejectedValueOnce({ data: { message: "Load failed" } });
+    const wrapper = mountComponent();
+    await flushPromises();
+    const setup = setupState(wrapper);
+
+    expect(setup.loadFailed).toBe(true);
+    // The empty states are stubbed, so their text is in the attributes.
+    expect(wrapper.html()).toContain("A backup may already be configured");
+    expect(wrapper.html()).not.toContain("No backup configured");
+    expect(wrapper.html()).not.toContain("No storage provider");
+
+    mocks.getBackup.mockResolvedValueOnce({ data: encryptedBackup });
+    await setup.load();
+    await flushPromises();
+    expect(setup.loadFailed).toBe(false);
+    expect(wrapper.text()).toContain(ageKey);
+    wrapper.unmount();
+  });
+});
