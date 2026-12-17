@@ -745,12 +745,17 @@ const saveConfig = async () => {
   // string, sent when the field was cleared, is what turns it off.
   const key = encryptionKey.value.trim();
   const sentKey = key !== loadedEncryptionKey.value ? key : undefined;
+  // The answer belongs to the database the form was opened for. If the
+  // view has moved to another one, it must not land there.
+  const databaseId = props.database.id;
+  const ownsSave = () =>
+    !componentUnmounted && databaseId === props.database.id;
   saving.value = true;
   try {
     const res = await dockerService.databases.configureBackup(
       props.database.server_id,
       props.database.project_id,
-      props.database.id,
+      databaseId,
       {
         storage_provider_id: storageProviderId.value,
         database_name: databaseName.value.trim() || undefined,
@@ -763,6 +768,7 @@ const saveConfig = async () => {
         ...(sentKey !== undefined ? { encryption_public_key: sentKey } : {}),
       },
     );
+    if (!ownsSave()) return;
     backup.value = res.data;
     resetLiveStepOwnership();
     // An API that predates the field accepts the request and ignores
@@ -780,6 +786,7 @@ const saveConfig = async () => {
     }
     dialogOpen.value = false;
   } catch (err: unknown) {
+    if (!ownsSave()) return;
     const e = err as { data?: { message?: string } };
     toast.error(e.data?.message || t("workload.database.backups.saveFailed"));
   } finally {

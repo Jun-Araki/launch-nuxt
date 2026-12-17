@@ -891,6 +891,31 @@ describe("database backup encryption", () => {
     wrapper.unmount();
   });
 
+  it("drops a save answer that arrives after the database changed", async () => {
+    const wrapper = mountComponent();
+    await flushPromises();
+    const setup = setupState(wrapper);
+
+    let resolveSave!: (value: { data: typeof encryptedBackup }) => void;
+    mocks.configureBackup.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveSave = resolve;
+      }),
+    );
+    setup.openDialog();
+    await flushPromises();
+    const save = setup.saveConfig();
+    await wrapper.setProps({ database: database("database-2") });
+    await flushPromises();
+    resolveSave({ data: encryptedBackup });
+    await save;
+
+    expect(setup.backup.encryption_public_key).toBeUndefined();
+    expect(setup.saving).toBe(false);
+    expect(mocks.success).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
   it("does not report success when the API ignored the key", async () => {
     // An API from before the field answers 200 and returns no key.
     const wrapper = mountComponent();
