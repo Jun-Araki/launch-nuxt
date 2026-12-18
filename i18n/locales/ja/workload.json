@@ -514,6 +514,8 @@
         "enableHelp": "オフにすると構成を保持したままスケジューラーを一時停止します。",
         "encrypted": "暗号化済み",
         "encryptedRestoreHelp": "age の鍵で暗号化されています。ストレージプロバイダーからダウンロードし、秘密鍵で復号してから手動で復元してください。",
+        "encryptedWith": "暗号化に使ったキー:",
+        "encryptedWithPreviousKey": "現在の暗号化キーとは別のキーです。このキーに対応する秘密鍵を使ってください。",
         "encryption": "暗号化",
         "encryptionKey": "暗号化キー",
         "encryptionKeyClearWarning": "この欄を空のまま保存すると暗号化がオフになります。以後のバックアップは暗号化されずにアップロードされます。",

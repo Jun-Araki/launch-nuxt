@@ -768,6 +768,56 @@ describe("database backup encryption", () => {
     wrapper.unmount();
   });
 
+  it("shows the key each run was encrypted to and marks a replaced one", async () => {
+    const olderKey =
+      "age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p";
+    mocks.getBackup.mockResolvedValue({ data: encryptedBackup });
+    mocks.listBackupRuns.mockResolvedValue({
+      data: [
+        {
+          id: "run-current",
+          status: "success",
+          object_key: "acme/2026-12-17/run-current.sql.gz.age",
+          encrypted: true,
+          encryption_public_key: ageKey,
+        },
+        {
+          id: "run-older",
+          status: "success",
+          object_key: "acme/2026-12-10/run-older.sql.gz.age",
+          encrypted: true,
+          encryption_public_key: olderKey,
+        },
+        {
+          // Recorded before the API stored the key on the run.
+          id: "run-unrecorded",
+          status: "success",
+          object_key: "acme/2026-12-03/run-unrecorded.sql.gz.age",
+          encrypted: true,
+        },
+      ],
+    });
+    const wrapper = mountComponent();
+    await flushPromises();
+    const setup = setupState(wrapper);
+    const [current, older, unrecorded] = setup.runs;
+
+    expect(setup.isPreviousKey(current)).toBe(false);
+    expect(setup.isPreviousKey(older)).toBe(true);
+    expect(setup.isPreviousKey(unrecorded)).toBe(false);
+
+    const shown = wrapper
+      .findAll('[data-testid="backup-run-encryption-key"]')
+      .map((el) => el.text());
+    expect(shown).toHaveLength(2);
+    expect(shown[0]).toContain(ageKey);
+    expect(shown[1]).toContain(olderKey);
+    expect(
+      wrapper.findAll('[data-testid="backup-run-previous-key"]'),
+    ).toHaveLength(1);
+    wrapper.unmount();
+  });
+
   it("blocks saving while the key has the wrong shape", async () => {
     const wrapper = mountComponent();
     await flushPromises();

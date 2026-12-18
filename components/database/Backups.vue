@@ -266,6 +266,13 @@ const isEncryptedRun = (run: DockerDatabaseBackupRun) =>
 const canRestoreRun = (run: DockerDatabaseBackupRun) =>
   run.status === "success" && Boolean(run.object_key) && !isEncryptedRun(run);
 
+// The key a run was encrypted to is recorded on the run, so it still
+// says which private key opens the object after the configured key was
+// replaced or removed.
+const isPreviousKey = (run: DockerDatabaseBackupRun) =>
+  Boolean(run.encryption_public_key) &&
+  run.encryption_public_key !== (backup.value?.encryption_public_key ?? "");
+
 const openRestoreDialog = (run: DockerDatabaseBackupRun) => {
   restoreRun.value = run;
   restoreDialogOpen.value = true;
@@ -1536,6 +1543,25 @@ const currentProviderLabel = computed(() => {
                     {{ t("workload.database.backups.encrypted") }}
                   </span>
                   — {{ t("workload.database.backups.encryptedRestoreHelp") }}
+                  <span
+                    v-if="r.encryption_public_key"
+                    class="mt-1 block"
+                    data-testid="backup-run-encryption-key"
+                  >
+                    {{ t("workload.database.backups.encryptedWith") }}
+                    <span class="break-all font-mono text-[10px]">
+                      {{ r.encryption_public_key }}
+                    </span>
+                    <span
+                      v-if="isPreviousKey(r)"
+                      class="block"
+                      data-testid="backup-run-previous-key"
+                    >
+                      {{
+                        t("workload.database.backups.encryptedWithPreviousKey")
+                      }}
+                    </span>
+                  </span>
                 </span>
               </div>
 

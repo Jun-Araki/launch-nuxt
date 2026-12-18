@@ -514,6 +514,8 @@
         "enableHelp": "Turning this off keeps the configuration but pauses the scheduler.",
         "encrypted": "Encrypted",
         "encryptedRestoreHelp": "Encrypted with your age key. Download it from the storage provider, decrypt it with your private key, and restore it manually.",
+        "encryptedWith": "Encrypted to this key:",
+        "encryptedWithPreviousKey": "This is not the current encryption key. Use the private key that matches it.",
         "encryption": "Encryption",
         "encryptionKey": "Encryption Key",
         "encryptionKeyClearWarning": "Saving with this field empty turns encryption off. Later backups are uploaded unencrypted.",

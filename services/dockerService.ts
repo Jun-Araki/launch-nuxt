@@ -914,6 +914,13 @@ export interface DockerDatabaseBackupRun {
   task_id?: string | null;
   /** True when the uploaded object was encrypted with the backup's age key. */
   encrypted?: boolean;
+  /**
+   * The age public key this run was encrypted to. Absent for an
+   * unencrypted run and for encrypted runs recorded before the API
+   * stored the key per run, so `encrypted` says whether a run is
+   * encrypted, not this field.
+   */
+  encryption_public_key?: string | null;
   created_at?: string;
 }
 
