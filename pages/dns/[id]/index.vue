@@ -139,6 +139,7 @@ const deleteRecord = async (record: DnsRecord) => {
         method: "DELETE",
       });
       records.value = records.value.filter((r) => r.id !== record.id);
+      selectedRecords.value.delete(record.id);
       toast.success(t("operations.dns.record.deleted"));
     } catch (error: unknown) {
       const err = error as { data?: { message?: string } };
@@ -155,12 +156,22 @@ const toggleSelectRecord = (recordId: string) => {
   }
 };
 
+// Judge "all selected" by the rows on screen, not by the selection size:
+// the selection can still hold rows that the search has hidden.
+const allFilteredSelected = computed(
+  () =>
+    filteredRecords.value.length > 0 &&
+    filteredRecords.value.every((r) => selectedRecords.value.has(r.id)),
+);
+
 const toggleSelectAll = () => {
-  if (selectedRecords.value.size === filteredRecords.value.length) {
-    selectedRecords.value.clear();
+  const next = new Set(selectedRecords.value);
+  if (allFilteredSelected.value) {
+    filteredRecords.value.forEach((r) => next.delete(r.id));
   } else {
-    selectedRecords.value = new Set(filteredRecords.value.map((r) => r.id));
+    filteredRecords.value.forEach((r) => next.add(r.id));
   }
+  selectedRecords.value = next;
 };
 
 const formatTtl = (record: DnsRecord): string => {
@@ -247,12 +258,9 @@ onMounted(fetchDomainData);
           <TableRow class="bg-muted/40 hover:bg-muted/40">
             <TableHead class="w-12">
               <Checkbox
-                :checked="
-                  filteredRecords.length > 0 &&
-                  selectedRecords.size === filteredRecords.length
-                "
+                :model-value="allFilteredSelected"
                 :aria-label="t('operations.dns.records.selectAllAria')"
-                @update:checked="toggleSelectAll"
+                @update:model-value="toggleSelectAll"
               />
             </TableHead>
             <TableHead class="w-[120px]">
@@ -362,14 +370,14 @@ onMounted(fetchDomainData);
           >
             <TableCell>
               <Checkbox
-                :checked="selectedRecords.has(record.id)"
+                :model-value="selectedRecords.has(record.id)"
                 :aria-label="
                   t('operations.dns.records.selectRecordAria', {
                     type: record.type,
                     name: record.name,
                   })
                 "
-                @update:checked="toggleSelectRecord(record.id)"
+                @update:model-value="toggleSelectRecord(record.id)"
               />
             </TableCell>
             <TableCell>

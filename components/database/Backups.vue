@@ -1214,7 +1214,7 @@ const currentProviderLabel = computed(() => {
               <div class="flex items-center gap-2">
                 <Checkbox
                   id="bk-notify-failure"
-                  v-model:checked="notifyOnFailure"
+                  v-model="notifyOnFailure"
                 />
                 <Label for="bk-notify-failure" class="text-xs font-normal">
                   {{ t("workload.database.backups.notifyFailure") }}
@@ -1223,7 +1223,7 @@ const currentProviderLabel = computed(() => {
               <div class="flex items-center gap-2">
                 <Checkbox
                   id="bk-notify-success"
-                  v-model:checked="notifyOnSuccess"
+                  v-model="notifyOnSuccess"
                 />
                 <Label for="bk-notify-success" class="text-xs font-normal">
                   {{ t("workload.database.backups.notifySuccess") }}
@@ -1234,7 +1234,7 @@ const currentProviderLabel = computed(() => {
             <div class="space-y-1.5">
               <Label class="text-xs">{{ t("workload.fields.status") }}</Label>
               <div class="flex items-center gap-2">
-                <Checkbox id="bk-enabled" v-model:checked="enabled" />
+                <Checkbox id="bk-enabled" v-model="enabled" />
                 <Label for="bk-enabled" class="text-xs font-normal">
                   {{ t("workload.database.backups.enable") }}
                 </Label>

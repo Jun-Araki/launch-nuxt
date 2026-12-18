@@ -123,7 +123,10 @@ const validate = () => {
     address: address.value.trim(),
     lb_policy: lbPolicy.value,
     health_check_path: healthCheckPath.value.trim() || undefined,
-    auto_add_existing_sites: autoAddExistingSites.value,
+    // The checkbox is only shown while the address has existing sites, so a
+    // value left over from an earlier address must not be sent.
+    auto_add_existing_sites:
+      autoAddExistingSites.value && domainCheck.value?.exists === true,
   });
   if (!result.success) {
     const fieldErrors = result.error.flatten().fieldErrors;
@@ -241,8 +244,8 @@ watch(isOpen, (open) => {
             <div class="mt-2 flex items-center gap-2">
               <Checkbox
                 id="auto-add"
-                :checked="autoAddExistingSites"
-                @update:checked="autoAddExistingSites = $event as boolean"
+                :model-value="autoAddExistingSites"
+                @update:model-value="autoAddExistingSites = $event === true"
               />
               <Label
                 for="auto-add"

@@ -517,10 +517,10 @@ watch(isOpen, (open) => {
             >
               <Checkbox
                 :id="`ssh-key-${key.id}`"
-                :checked="selectedSshKeys.includes(key.id)"
-                @update:checked="
-                  (checked: boolean) => {
-                    if (checked) {
+                :model-value="selectedSshKeys.includes(key.id)"
+                @update:model-value="
+                  (checked: boolean | 'indeterminate') => {
+                    if (checked === true) {
                       selectedSshKeys.push(key.id);
                     } else {
                       selectedSshKeys = selectedSshKeys.filter(

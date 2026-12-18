@@ -75,7 +75,12 @@ const mountComponent = (databaseId = "database-1") =>
       stubs: {
         Icon: true,
         Button: true,
-        Checkbox: true,
+        Checkbox: {
+          name: "CheckboxStub",
+          props: ["id", "modelValue"],
+          emits: ["update:modelValue"],
+          template: "<span />",
+        },
         DatabaseRestoreBackupDialog: true,
         Input: true,
         Label: true,
@@ -120,6 +125,17 @@ const setupState = (wrapper: ReturnType<typeof mountComponent>) =>
       setupState: Record<string, any>;
     }
   ).setupState;
+
+const findCheckbox = (
+  wrapper: ReturnType<typeof mountComponent>,
+  id: string,
+) => {
+  const checkbox = wrapper
+    .findAllComponents({ name: "CheckboxStub" })
+    .find((candidate) => candidate.props("id") === id);
+  if (!checkbox) throw new Error(`Checkbox ${id} not rendered`);
+  return checkbox;
+};
 
 const setSetupRef = (
   wrapper: ReturnType<typeof mountComponent>,
@@ -498,6 +514,54 @@ describe("database backup activity", () => {
 
     await setup.deleteConfig();
     expect(mocks.deleteBackup).toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it("shows the stored notification and enabled values in the edit form", async () => {
+    const wrapper = mountComponent();
+    await flushPromises();
+    setupState(wrapper).openDialog();
+    await nextTick();
+
+    expect(findCheckbox(wrapper, "bk-notify-failure").props("modelValue")).toBe(
+      true,
+    );
+    expect(findCheckbox(wrapper, "bk-notify-success").props("modelValue")).toBe(
+      false,
+    );
+    expect(findCheckbox(wrapper, "bk-enabled").props("modelValue")).toBe(true);
+    wrapper.unmount();
+  });
+
+  it("sends toggled notification and enabled values on save", async () => {
+    const wrapper = mountComponent();
+    await flushPromises();
+    const setup = setupState(wrapper);
+    setup.openDialog();
+    await nextTick();
+
+    findCheckbox(wrapper, "bk-notify-failure").vm.$emit(
+      "update:modelValue",
+      false,
+    );
+    findCheckbox(wrapper, "bk-notify-success").vm.$emit(
+      "update:modelValue",
+      true,
+    );
+    findCheckbox(wrapper, "bk-enabled").vm.$emit("update:modelValue", false);
+    await nextTick();
+    await setup.saveConfig();
+
+    expect(mocks.configureBackup).toHaveBeenCalledWith(
+      "server-1",
+      "project-1",
+      "database-1",
+      expect.objectContaining({
+        notify_on_failure: false,
+        notify_on_success: true,
+        enabled: false,
+      }),
+    );
     wrapper.unmount();
   });
 
